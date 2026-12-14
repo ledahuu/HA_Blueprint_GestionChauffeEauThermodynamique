@@ -1,12 +1,16 @@
-# Gestion Chauffe-eau Thermodynamique (Home Assistant Blueprint)
+# Gestion Chauffe-eau Thermodynamique / Thermodynamic Water Heater / Warmwasserbereiter
 
-**Français** | [English](README.en.md) | [Deutsch](README.de.md)
+[Français](#français) | [English](#english) | [Deutsch](#deutsch)
+
+---
+
+## Français
 
 [![Open your Home Assistant instance and show the blueprint import dialog with a specific blueprint pre-filled.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fledahuu%2FHA_Blueprint_GestionChauffeEauThermodynamique%2Fblob%2Fmain%2Fgestion_chauffe-eau-thermodynamique.yaml)
 
 Blueprint Home Assistant pour optimiser le pilotage d'un chauffe-eau thermodynamique (ex. Thermor Aéromax / Atlantic Cozytouch via Overkiz).
 
-## Fonctionnalités
+### Fonctionnalités
 - **Optimisation météo & pic de chaleur** : chauffe en journée à la PAC lorsque la température extérieure dépasse le seuil configuré, sinon en Heures Creuses.
 - **Heures Creuses saisonnières** (`activer_hc_saisonnieres`) : plages Hiver (`01/11 – 31/03`) et Été (`01/04 – 31/10`, nuit + après-midi).
 - **Jours complets en Heures Creuses** (`jours_hc_complets`) : ex. mercredi et week-end, priorise la PAC au pic de chaleur en journée.
@@ -18,5 +22,51 @@ Blueprint Home Assistant pour optimiser le pilotage d'un chauffe-eau thermodynam
 - **Gestion d'absence** : active/désactive le mode absent selon une entité de présence ou d'absence.
 - **Multi-langue** : messages de journal (`logbook`) et notifications en **FR / EN / DE**.
 
-## Installation
-Copiez `gestion_chauffe-eau-thermodynamique.yaml` dans `config/blueprints/automation/MesBluePrints/` puis rechargez les automatisations dans Home Assistant (**Paramètres → Automatisations et scènes → Blueprints**).
+### Installation
+Cliquez sur **Import Blueprint** ci-dessus ou copiez `gestion_chauffe-eau-thermodynamique.yaml` dans `config/blueprints/automation/MesBluePrints/` puis rechargez les automatisations dans Home Assistant (**Paramètres → Automatisations et scènes → Blueprints**).
+
+---
+
+## English
+
+[![Open your Home Assistant instance and show the blueprint import dialog with a specific blueprint pre-filled.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fledahuu%2FHA_Blueprint_GestionChauffeEauThermodynamique%2Fblob%2Fmain%2Fgestion_chauffe-eau-thermodynamique_en.yaml)
+
+Home Assistant blueprint to optimize a thermodynamic (heat pump) water heater (e.g., Thermor Aéromax / Atlantic Cozytouch via Overkiz).
+
+### Features
+- **Weather & peak-temperature optimization**: heats during the daytime with the heat pump when the forecast maximum exceeds the threshold, otherwise during off-peak hours.
+- **Seasonal off-peak hours** (`activer_hc_saisonnieres`): separate Winter (`Nov 1 – Mar 31`) and Summer (`Apr 1 – Oct 31`, night + afternoon) schedules.
+- **Full off-peak days** (`jours_hc_complets`): e.g., Wednesday and weekend — prioritizes heat pump heating at the daytime temperature peak.
+- **Temperature & shower safety**:
+  - `nombre_douches_securite` (`1–6`): automatically adjusts the morning comfort threshold and tank setpoint (`42 + 4 × showers`, clamped `50–62 °C`) with a catch-up check before the end of off-peak hours.
+  - `forcer_temperature` + `temperature_forcee` (`50–62 °C`): immediate manual setpoint override.
+  - `seuil_secours_eau`: triggers emergency heating when away is off (deferred if a normal heating slot is imminent).
+- **Heat pump protection**: minimum night temperature threshold (`seuil_temp_nuit`), out-of-range fallback mode (`electric`, `performance`, `high_demand`), or defer to daytime peak.
+- **Away management**: toggles away mode from a presence or absence entity.
+- **Multilingual**: logbook entries and notifications in **FR / EN / DE**.
+
+### Installation
+Use the **Import Blueprint** button above, or copy `gestion_chauffe-eau-thermodynamique_en.yaml` into `config/blueprints/automation/MesBluePrints/` and reload automations in Home Assistant (**Settings → Automations & scenes → Blueprints**).
+
+---
+
+## Deutsch
+
+[![Open your Home Assistant instance and show the blueprint import dialog with a specific blueprint pre-filled.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fledahuu%2FHA_Blueprint_GestionChauffeEauThermodynamique%2Fblob%2Fmain%2Fgestion_chauffe-eau-thermodynamique_en.yaml)
+
+Home Assistant Blueprint zur Optimierung eines thermodynamischen Warmwasserbereiters (z. B. Thermor Aéromax / Atlantic Cozytouch über Overkiz).
+
+### Funktionen
+- **Wetter- & Temperaturspitzen-Optimierung**: heizt tagsüber mit der Wärmepumpe, wenn die prognostizierte Höchsttemperatur über dem Schwellenwert liegt, sonst in der Nebenzeit (Niedertarif).
+- **Saisonale Nebenzeiten** (`activer_hc_saisonnieres`): getrennte Zeitpläne für Winter (`01.11. – 31.03.`) und Sommer (`01.04. – 31.10.`, Nacht + Nachmittag).
+- **Ganztägige Nebenzeittage** (`jours_hc_complets`): z. B. Mittwoch und Wochenende — priorisiert die Wärmepumpe zur Tages-Höchsttemperatur.
+- **Temperatur- & Duschsicherheit**:
+  - `nombre_douches_securite` (`1–6`): passt Morgenkomfortschwelle und Solltemperatur automatisch an (`42 + 4 × Duschen`, begrenzt auf `50–62 °C`), inklusive Nachheizung vor Ende der Nebenzeit.
+  - `forcer_temperature` + `temperature_forcee` (`50–62 °C`): sofortige manuelle Sollwert-Übersteuerung.
+  - `seuil_secours_eau`: startet Notheizung bei Anwesenheit (verschoben, wenn eine reguläre Heizphase unmittelbar bevorsteht).
+- **Wärmepumpenschutz**: minimale Nachttemperatur (`seuil_temp_nuit`), Ausweichmodus (`electric`, `performance`, `high_demand`) oder Verschiebung auf das Tagesmaximum.
+- **Abwesenheitssteuerung**: aktiviert/deaktiviert den Abwesenheitsmodus über eine Präsenz- oder Abwesenheitsentität.
+- **Mehrsprachig**: Logbuch-Einträge und Benachrichtigungen in **FR / EN / DE** (Wahl über `langue` / `Notification & Logbook Language`).
+
+### Installation
+Über die Schaltfläche **Import Blueprint** oben importieren oder die YAML-Datei in `config/blueprints/automation/MesBluePrints/` kopieren und anschließend die Automatisierungen in Home Assistant neu laden (**Einstellungen → Automatisierungen & Szenen → Blueprints**).
