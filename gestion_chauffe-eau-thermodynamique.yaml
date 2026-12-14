@@ -9,6 +9,7 @@ blueprint:
 
     '
   domain: automation
+  source_url: https://github.com/ledahuu/HA_Blueprint_GestionChauffeEauThermodynamique/blob/main/gestion_chauffe-eau-thermodynamique.yaml
   input:
     chauffe_eau:
       name: Entité Chauffe-eau
