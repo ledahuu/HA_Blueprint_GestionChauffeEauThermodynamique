@@ -1,6 +1,6 @@
 # Thermodynamic Water Heater Management (Home Assistant Blueprint)
 
-[Français](README.md) | **English**
+[Français](README.md) | **English** | [Deutsch](README.de.md)
 
 [![Open your Home Assistant instance and show the blueprint import dialog with a specific blueprint pre-filled.](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fledahuu%2FHA_Blueprint_GestionChauffeEauThermodynamique%2Fblob%2Fmain%2Fgestion_chauffe-eau-thermodynamique_en.yaml)
 
