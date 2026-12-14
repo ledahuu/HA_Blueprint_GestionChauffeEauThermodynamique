@@ -166,12 +166,27 @@ blueprint:
           unit_of_measurement: h
           mode: slider
     entite_meteo:
-      name: Weather Entity
-      description: Select your weather integration (must support hourly forecasts).
+      name: Weather Entity (Optional)
+      description: Select your weather integration (must support hourly forecasts)
+        or leave empty if using a temperature sensor below.
+      default: ''
       selector:
         entity:
           domain:
           - weather
+          multiple: false
+          reorder: false
+    sonde_temp_ext:
+      name: Outdoor / Ambient Temperature Sensor (Optional)
+      description: Used with priority for the current measured temperature (emergency
+        heating and sensor-only operation).
+      default: ''
+      selector:
+        entity:
+          domain:
+          - sensor
+          device_class:
+          - temperature
           multiple: false
           reorder: false
     seuil_temp_jour:
@@ -345,6 +360,7 @@ variables:
   var_alerte_tiede: !input alerte_eau_tiede
   var_delai_avant_chauffe: !input delai_avant_chauffe
   var_meteo: !input entite_meteo
+  var_sonde_ext: !input sonde_temp_ext
   var_seuil_temp: !input seuil_temp_jour
   var_seuil_temp_nuit: !input seuil_temp_nuit
   var_comportement_nuit: !input comportement_nuit_froide
@@ -409,20 +425,24 @@ conditions:
     'unavailable']\n     and (trigger.event.data.new_state.state | default('unknown'))
     not in ['unknown', 'unavailable'] }}\n{% else %}\n  true\n{% endif %}\n"
 actions:
-- action: weather.get_forecasts
-  target:
-    entity_id: !input entite_meteo
-  data:
-    type: daily
-  response_variable: meteo_jour
-  continue_on_error: true
-- action: weather.get_forecasts
-  target:
-    entity_id: !input entite_meteo
-  data:
-    type: hourly
-  response_variable: meteo_horaire
-  continue_on_error: true
+- if:
+  - condition: template
+    value_template: '{{ var_meteo not in [none, '''', []] }}'
+  then:
+  - action: weather.get_forecasts
+    target:
+      entity_id: !input entite_meteo
+    data:
+      type: daily
+    response_variable: meteo_jour
+    continue_on_error: true
+  - action: weather.get_forecasts
+    target:
+      entity_id: !input entite_meteo
+    data:
+      type: hourly
+    response_variable: meteo_horaire
+    continue_on_error: true
 - variables:
     est_saison_ete: '{{ var_hc_saisonnieres and (now().month in [4, 5, 6, 7, 8, 9,
       10]) }}'
@@ -439,7 +459,7 @@ actions:
     heure_fin_jour_actif: '{{ var_heure_fin_hc_aprem_ete if (est_saison_ete and not
       est_jour_hc_complet) else var_heure_fin_jour }}'
     temp_eau_actuelle: '{{ states(var_sonde_eau) | float(-1) }}'
-    temp_ext_actuelle: '{{ state_attr(var_meteo, ''temperature'') | float(10) }}'
+    temp_ext_actuelle: "{% if var_sonde_ext not in [none, '', []] and has_value(var_sonde_ext) %}\n  {{ states(var_sonde_ext) | float(10) }}\n{% elif var_meteo not in [none, '', []] %}\n  {{ state_attr(var_meteo, 'temperature') | float(10) }}\n{% else %}\n  10\n{% endif %}\n"
     en_absence: "{% if var_entite_absence not in [none, '', []] %}\n  {% set st =
       states(var_entite_absence) %}\n  {{ st == 'on' if var_logique_absence == 'on_absent'
       else st == 'off' }}\n{% else %}\n  {{ state_attr(var_chauffe_eau, 'away_mode')
@@ -471,7 +491,7 @@ actions:
       elif meteo_jour is defined and var_meteo in meteo_jour and meteo_jour[var_meteo].forecast
       | length > 0 %}\n  {% set idx = 1 if (evaluer_lendemain and meteo_jour[var_meteo].forecast
       | length > 1) else 0 %}\n  {{ meteo_jour[var_meteo].forecast[idx].temperature
-      | float(10) }}\n{% else %}\n  0\n{% endif %}\n"
+      | float(10) }}\n{% else %}\n  {{ temp_ext_actuelle | float(10) }}\n{% endif %}\n"
     temp_min_nuit: "{% set hc_start = today_at(hc_debut_actif) %} {% set hc_end =
       today_at(hc_fin_actif) %} {% if hc_start > hc_end %}\n  {% if now() < hc_end
       %}\n    {% set nuit_debut = hc_start - timedelta(days=1) %}\n    {% set nuit_fin
