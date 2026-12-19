@@ -283,6 +283,67 @@ blueprint:
           multiple: false
           custom_value: false
           sort: false
+    activer_optimisation_cout:
+      name: Activer l'optimisation automatique coût / COP
+      description: Compare automatiquement le coût thermique jour (Prix HP/HC ÷ COP prévu)
+        et nuit (Prix HC ÷ COP nuit) pour choisir le créneau le moins cher.
+      default: false
+      selector:
+        boolean: {}
+    prix_kwh_hp:
+      name: Prix du kWh en Heures Pleines (€/kWh)
+      description: Tarif unitaire en Heures Pleines utilisé pour le calcul coût/COP et l'historique.
+      default: 0.1538
+      selector:
+        number:
+          min: 0.01
+          max: 1.0
+          step: 0.0001
+          unit_of_measurement: €/kWh
+          mode: box
+    prix_kwh_hc:
+      name: Prix du kWh en Heures Creuses (€/kWh)
+      description: Tarif unitaire en Heures Creuses (nuit, mercredi/WE si configurés).
+      default: 0.1077
+      selector:
+        number:
+          min: 0.01
+          max: 1.0
+          step: 0.0001
+          unit_of_measurement: €/kWh
+          mode: box
+    sonde_energie:
+      name: Capteur d'énergie consommée (Optionnel)
+      description: Compteur d'énergie du chauffe-eau (Wh ou kWh) pour l'historique journalier du coût.
+      default: ''
+      selector:
+        entity:
+          domain:
+          - sensor
+          device_class:
+          - energy
+          multiple: false
+          reorder: false
+    entite_historique_cout:
+      name: Historique journalier du coût (Optionnel)
+      description: Entrée input_text (255 car.) stockant le coût des 14 derniers jours.
+      default: ''
+      selector:
+        entity:
+          domain:
+          - input_text
+          multiple: false
+          reorder: false
+    entite_ref_energie:
+      name: Référence compteur énergie (Optionnel)
+      description: Entrée input_number (kWh) mémorisant le relevé précédent pour le calcul horaire HC/HP.
+      default: ''
+      selector:
+        entity:
+          domain:
+          - input_number
+          multiple: false
+          reorder: false
     heure_debut_jour:
       name: Heure limite de début de chauffe en journée
       description: Heure maximale de démarrage en journée hors HC été (démarre plus
@@ -394,6 +455,12 @@ variables:
   var_temp_min_pac: !input temp_min_pac
   var_temp_max_pac: !input temp_max_pac
   var_mode_hors_plage: !input mode_hors_plage_pac
+  var_opti_cout: !input activer_optimisation_cout
+  var_prix_hp: !input prix_kwh_hp
+  var_prix_hc: !input prix_kwh_hc
+  var_sonde_energie: !input sonde_energie
+  var_hist_cout: !input entite_historique_cout
+  var_ref_energie: !input entite_ref_energie
   var_heure_debut_jour: !input heure_debut_jour
   var_heure_fin_jour: !input heure_fin_jour
   var_heure_debut_hc: !input heure_debut_hc
@@ -549,10 +616,21 @@ actions:
       | float(10)) <= (var_temp_max_pac | float(35)) }}'
     mode_secours: '{{ ''heat_pump'' if pac_utilisable_secours else var_mode_hors_plage
       }}'
+    cop_jour_est: '{{ [1.5, 2.0 + 0.06 * (temp_max | float(10))] | max | round(2) }}'
+    cop_nuit_est: '{{ ([1.5, 2.0 + 0.06 * (temp_min_nuit | float(5))] | max | round(2))
+      if pac_autorisee_nuit else 1.0 }}'
+    prix_jour_effectif: '{{ (var_prix_hc | float(0.1077)) if est_jour_hc_complet else
+      (var_prix_hp | float(0.1538)) }}'
+    cout_thermique_jour: '{{ ((prix_jour_effectif | float(0.1538)) / (cop_jour_est | float(2.5)))
+      | round(4) }}'
+    cout_thermique_nuit: '{{ ((var_prix_hc | float(0.1077)) / (cop_nuit_est | float(2.3)))
+      | round(4) }}'
     chauffe_jour_rentable: "{% set seuil_j = var_seuil_temp | float(13) %} {% set
       seuil_n = var_seuil_temp_nuit | float(5) %} {% if est_jour_hc_complet and (temp_max
-      | float(0)) >= (var_temp_min_pac | float(-5)) %}\n  true\n{% elif (temp_max
-      | float(0)) >= seuil_j %}\n  true\n{% elif var_comportement_nuit == 'report_jour'
+      | float(0)) >= (var_temp_min_pac | float(-5)) %}\n  true\n{% elif var_opti_cout
+      in [true, 'true', 'on'] %}\n  {{ (temp_max | float(0)) >= (var_temp_min_pac | float(-5))
+      and (cout_thermique_jour | float(1)) < (cout_thermique_nuit | float(1)) }}\n{% elif
+      (temp_max | float(0)) >= seuil_j %}\n  true\n{% elif var_comportement_nuit == 'report_jour'
       and (not pac_autorisee_nuit) and (temp_max | float(0)) > seuil_n %}\n  true\n{%
       else %}\n  false\n{% endif %}\n"
     eau_trop_froide: '{{ (temp_eau_actuelle | float(50)) < (var_seuil_secours | float(40))
@@ -576,6 +654,53 @@ actions:
       else hc_debut_actif %} {% set cible = today_at(cible_str) %} {% if cible < now()
       %}\n  {% set cible = cible + timedelta(days=1) %}\n{% endif %} {{ ((cible -
       now()).total_seconds() / 3600) | round(1) }}\n"
+- if:
+  - condition: trigger
+    id: check_pic_chaleur
+  - condition: template
+    value_template: '{{ var_sonde_energie not in [none, '''', []] and var_hist_cout
+      not in [none, '''', []] and var_ref_energie not in [none, '''', []] and has_value(var_sonde_energie)
+      }}'
+  then:
+  - variables:
+      energie_kwh_actuelle: "{% set u = state_attr(var_sonde_energie, 'unit_of_measurement')
+        | default('kWh') %} {% set v = states(var_sonde_energie) | float(0) %} {{
+        ((v / 1000.0) if u == 'Wh' else v) | round(4) }}"
+      ref_kwh_prec: '{{ states(var_ref_energie) | float(0) }}'
+      delta_kwh: '{{ (energie_kwh_actuelle - ref_kwh_prec) if (ref_kwh_prec > 0 and
+        energie_kwh_actuelle >= ref_kwh_prec) else 0.0 }}'
+      heure_ecoulee_hc: "{% set t_mid = now() - timedelta(minutes=30) %} {% set jour_mid
+        = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'][t_mid.weekday()] %} {%
+        if jour_mid in (var_jours_hc_complets | default([], true)) %}\n  true\n{%
+        else %}\n  {% set tm = t_mid.time() %}\n  {% set h1 = strptime(hc_debut_actif,
+        '%H:%M:%S').time() %}\n  {% set h2 = strptime(hc_fin_actif, '%H:%M:%S').time()
+        %}\n  {% set in_nuit = (tm >= h1 or tm < h2) if h1 > h2 else (tm >= h1 and
+        tm < h2) %}\n  {% set ha1 = strptime(var_heure_debut_hc_aprem_ete, '%H:%M:%S').time()
+        %}\n  {% set ha2 = strptime(var_heure_fin_hc_aprem_ete, '%H:%M:%S').time()
+        %}\n  {% set in_aprem = est_saison_ete and (tm >= ha1 and tm < ha2) %}\n  {{
+        in_nuit or in_aprem }}\n{% endif %}"
+      delta_cout: '{{ (delta_kwh | float(0)) * ((var_prix_hc | float(0.1077)) if
+        heure_ecoulee_hc else (var_prix_hp | float(0.1538))) }}'
+      nouvel_historique_cout: "{% set t_mid = now() - timedelta(minutes=30) %} {%
+        set j_str = t_mid.strftime('%d/%m') %} {% set cur = states(var_hist_cout)
+        | default('', true) %} {% set parts = cur.split('|') | reject('eq', '') |
+        list if cur not in ['unknown', 'unavailable', ''] else [] %} {% if parts |
+        length > 0 and parts[0].startswith(j_str ~ ':') %}\n  {% set old_val = parts[0].split(':')[1].replace('€',
+        '') | float(0) %}\n  {% set new_val = (old_val + (delta_cout | float(0)))
+        | round(2) %}\n  {% set rest = parts[1:] %}\n{% else %}\n  {% set new_val
+        = (delta_cout | float(0)) | round(2) %}\n  {% set rest = parts %}\n{% endif
+        %} {% set head = j_str ~ ':' ~ ('%.2f' | format(new_val)) ~ '€' %} {{ ([head]
+        + rest)[:14] | join('|') }}"
+  - action: input_text.set_value
+    target:
+      entity_id: !input entite_historique_cout
+    data:
+      value: '{{ nouvel_historique_cout[:255] }}'
+  - action: input_number.set_value
+    target:
+      entity_id: !input entite_ref_energie
+    data:
+      value: '{{ energie_kwh_actuelle | round(3) }}'
 - choose:
   - conditions:
     - condition: trigger
