@@ -12,6 +12,8 @@ Blueprint Home Assistant pour optimiser le pilotage d'un chauffe-eau thermodynam
 
 ### Fonctionnalités
 - **Optimisation météo & pic de chaleur** : chauffe en journée à la PAC lorsque la température extérieure dépasse le seuil configuré, sinon en Heures Creuses.
+- **Optimisation automatique coût / COP** (`activer_optimisation_cout`, `prix_kwh_hp`, `prix_kwh_hc`) : compare automatiquement le coût thermique jour (`prix_jour / COP(T_max)`) et nuit (`prix_hc / COP(T_min_nuit)`) pour choisir le créneau le plus économique.
+- **Historique journalier du coût** (`sonde_energie`, `entite_historique_cout`, `entite_ref_energie`) : calcule heure par heure la consommation (`Wh` ou `kWh`) au tarif actif (**HP** ou **HC**) et stocke les 14 derniers jours (`JJ/MM:X.XX€|...`) pour affichage dans une carte Lovelace Markdown.
 - **Heures Creuses saisonnières** (`activer_hc_saisonnieres`) : plages Hiver (`01/11 – 31/03`) et Été (`01/04 – 31/10`, nuit + après-midi).
 - **Jours complets en Heures Creuses** (`jours_hc_complets`) : ex. mercredi et week-end, priorise la PAC au pic de chaleur en journée.
 - **Sécurité température & douches** :
@@ -35,6 +37,8 @@ Home Assistant blueprint to optimize a thermodynamic (heat pump) water heater (e
 
 ### Features
 - **Weather & peak-temperature optimization**: heats during the daytime with the heat pump when the forecast maximum exceeds the threshold, otherwise during off-peak hours.
+- **Automatic cost / COP optimization** (`activer_optimisation_cout`, `prix_kwh_hp`, `prix_kwh_hc`): automatically compares daytime thermal cost (`day_price / COP(T_max)`) vs night cost (`off_peak_price / COP(T_min_night)`) to select the cheapest heating slot.
+- **Daily cost history** (`sonde_energie`, `entite_historique_cout`, `entite_ref_energie`): computes hourly energy consumption (`Wh` or `kWh`) at the active rate (**Peak** or **Off-Peak**) and stores the last 14 days (`DD/MM:X.XX€|...`) for display in a Lovelace Markdown card.
 - **Seasonal off-peak hours** (`activer_hc_saisonnieres`): separate Winter (`Nov 1 – Mar 31`) and Summer (`Apr 1 – Oct 31`, night + afternoon) schedules.
 - **Full off-peak days** (`jours_hc_complets`): e.g., Wednesday and weekend — prioritizes heat pump heating at the daytime temperature peak.
 - **Temperature & shower safety**:
