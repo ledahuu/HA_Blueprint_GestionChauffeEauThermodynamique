@@ -298,7 +298,7 @@ blueprint:
         number:
           min: 0.01
           max: 1.0
-          step: 0.0001
+          step: any
           unit_of_measurement: €/kWh
           mode: box
     prix_kwh_hc:
@@ -309,7 +309,7 @@ blueprint:
         number:
           min: 0.01
           max: 1.0
-          step: 0.0001
+          step: any
           unit_of_measurement: €/kWh
           mode: box
     sonde_energie:
