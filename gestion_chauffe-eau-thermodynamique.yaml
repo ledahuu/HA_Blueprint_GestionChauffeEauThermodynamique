@@ -1,434 +1,492 @@
 blueprint:
   name: Optimisation Thermor Aéromax (Météo + Pic Chaleur + Heures Creuses)
-  description: 'Pilote le chauffe-eau thermodynamique au pic de chaleur de la journée
-    (ou à l''heure paramétrée si le pic est plus tard) si la météo dépasse le seuil,
-    sinon en Heures Creuses (avec contrôle de température minimale nocturne pour la
-    PAC, gestion optionnelle des plages HC saisonnières Hiver/Été, jours complets
-    en HC, nombre de douches de sécurité et forçage de température). Utilise le mode
-    eco hors chauffe et réserve le mode absent aux absences réelles.
-
-    '
+  description: >
+    Pilote le chauffe-eau thermodynamique au meilleur coût thermique (comparaison
+    coût/COP jour vs nuit, surplus solaire PV optionnel, HC saisonnières Hiver/Été,
+    jours complets en HC, sécurité douches, anti-légionellose hebdomadaire et suivi
+    journalier du coût). Utilise le mode eco hors chauffe et réserve le mode absent
+    aux absences réelles.
   domain: automation
   source_url: https://github.com/ledahuu/HA_Blueprint_GestionChauffeEauThermodynamique/blob/main/gestion_chauffe-eau-thermodynamique.yaml
   input:
-    chauffe_eau:
-      name: Entité Chauffe-eau
-      description: Sélectionnez l'entité principale (water_heater) du Thermor Aéromax.
-      selector:
-        entity:
-          domain:
-          - water_heater
-          multiple: false
-          reorder: false
-    sonde_temp_eau:
-      name: Sonde de température d'eau (Sécurité & Suivi)
-      description: Sélectionnez "Middle water temperature" pour éviter l'eau froide
-        et suivre l'évolution.
-      selector:
-        entity:
-          domain:
-          - sensor
-          device_class:
-          - temperature
-          multiple: false
-          reorder: false
-    langue:
-      name: Langue des notifications et du journal
-      description: Langue utilisée pour les messages du journal et les notifications
-        (FR / EN / DE).
-      default: fr
-      selector:
-        select:
-          options:
-          - label: Français (fr)
-            value: fr
-          - label: English (en)
-            value: en
-          - label: Deutsch (de)
-            value: de
-          multiple: false
-          custom_value: false
-          sort: false
-    nombre_douches_securite:
-      name: Nombre de douches de sécurité
-      description: Ajuste automatiquement le seuil de confort matin et la consigne
-        du ballon (42 + 4 × douches, borné 50–62 °C).
-      default: 2
-      selector:
-        number:
-          min: 1.0
-          max: 6.0
-          step: 1.0
-          mode: box
-          unit_of_measurement: douches
-    forcer_temperature:
-      name: Forcer la température du chauffe-eau
-      description: Active le forçage manuel de la consigne ci-dessous dès l'enregistrement.
-      default: false
-      selector:
-        boolean: {}
-    temperature_forcee:
-      name: Température forcée (°C)
-      description: Consigne appliquée au ballon lorsque le forçage est activé.
-      default: 55
-      selector:
-        number:
-          min: 50.0
-          max: 62.0
-          step: 1.0
-          mode: slider
-          unit_of_measurement: °C
-    entite_absence:
-      name: Entité d'absence ou de présence (Optionnel)
-      description: 'Sélectionnez un interrupteur virtuel (input_boolean) "Mode absence"
-        ou un capteur de présence pour activer automatiquement le mode absent du chauffe-eau
-        lors de vos départs.
+    equipement:
+      name: Équipement & Suivi
+      icon: mdi:water-boiler
+      collapsed: false
+      input:
+        chauffe_eau:
+          name: Entité Chauffe-eau
+          description: Sélectionnez l'entité principale (water_heater) du chauffe-eau.
+          selector:
+            entity:
+              domain:
+              - water_heater
+              multiple: false
+        sonde_temp_eau:
+          name: Sonde de température d'eau (Sécurité & Suivi)
+          description: Sélectionnez "Middle water temperature" pour éviter l'eau froide et suivre l'évolution.
+          selector:
+            entity:
+              domain:
+              - sensor
+              device_class:
+              - temperature
+              multiple: false
+        langue:
+          name: Langue des notifications et du journal
+          description: Langue utilisée pour les messages du journal et les notifications (FR / EN / DE).
+          default: fr
+          selector:
+            select:
+              options:
+              - label: Français (fr)
+                value: fr
+              - label: English (en)
+                value: en
+              - label: Deutsch (de)
+                value: de
+        suivi_journal:
+          name: Activer le suivi des températures dans le Journal
+          description: Enregistre la température de l'eau et la décision prise sur l'historique de la sonde.
+          default: true
+          selector:
+            boolean: {}
+        alerte_eau_tiede:
+          name: Notification si eau sous le seuil de confort le matin
+          description: Affiche une notification persistante à la fin des Heures Creuses si la cible n'est pas atteinte.
+          default: true
+          selector:
+            boolean: {}
 
-        '
-      default: ''
-      selector:
-        entity:
-          domain:
-          - input_boolean
-          - binary_sensor
-          multiple: false
-          reorder: false
-    logique_absence:
-      name: Condition d'absence sur l'entité ci-dessus
-      description: Indique quel état de l'entité correspond à une absence réelle.
-      default: on_absent
-      selector:
-        select:
-          options:
-          - label: Activé (on) = Absent (ex. input_boolean Mode Vacances)
-            value: on_absent
-          - label: Désactivé (off) = Absent (ex. capteur Maison occupée)
-            value: off_absent
-          multiple: false
-          custom_value: false
-          sort: false
-    entite_duree_absence:
-      name: Entité Durée du mode absent (Optionnel)
-      description: Sélectionnez l'entité "Away mode duration" (number) du chauffe-eau.
-      default: ''
-      selector:
-        entity:
-          domain:
-          - number
-          multiple: false
-          reorder: false
-    jours_absence:
-      name: Durée appliquée en cas d'absence réelle (jours)
-      description: Nombre de jours programmés sur le chauffe-eau lors du passage en
-        mode absent.
-      default: 7
-      selector:
-        number:
-          min: 1.0
-          max: 60.0
-          step: 1.0
-          unit_of_measurement: jours
-          mode: slider
-    seuil_secours_eau:
-      name: Température minimale de secours (°C)
-      description: Déclenche une chauffe immédiate si l'eau descend sous ce seuil
-        (hors absence).
-      default: 40
-      selector:
-        number:
-          min: 25.0
-          max: 55.0
-          step: 1.0
-          unit_of_measurement: °C
-          mode: slider
-    seuil_confort_matin:
-      name: Seuil de confort au réveil (°C)
-      description: Plancher minimal de confort le matin (le maximum entre ce seuil
-        et la cible calculée par le nombre de douches est utilisé).
-      default: 48
-      selector:
-        number:
-          min: 35.0
-          max: 65.0
-          step: 1.0
-          unit_of_measurement: °C
-          mode: slider
-    suivi_journal:
-      name: Activer le suivi des températures dans le Journal
-      description: Enregistre la température de l'eau et la décision prise sur l'historique
-        de la sonde à chaque étape.
-      default: true
-      selector:
-        boolean: {}
-    alerte_eau_tiede:
-      name: Notification si eau sous le seuil de confort le matin
-      description: Affiche une notification persistante à la fin des Heures Creuses
-        si la température cible n'est pas atteinte.
-      default: true
-      selector:
-        boolean: {}
-    delai_avant_chauffe:
-      name: Délai avant chauffe prévue (heures)
-      description: Ne lance pas la chauffe de secours si une chauffe normale est prévue
-        dans moins de X heures (0 pour désactiver).
-      default: 2
-      selector:
-        number:
-          min: 0.0
-          max: 12.0
-          step: 0.5
-          unit_of_measurement: h
-          mode: slider
-    entite_meteo:
-      name: Entité Météo (Optionnel)
-      description: Sélectionnez votre service météo (supportant les prévisions horaires)
-        ou laissez vide si vous utilisez une sonde de température ci-dessous.
-      default: ''
-      selector:
-        entity:
-          domain:
-          - weather
-          multiple: false
-          reorder: false
-    sonde_temp_ext:
-      name: Sonde de température extérieure / ambiante (Optionnel)
-      description: Utilisée en priorité pour la température mesurée (mode secours
-        et fonctionnement sans météo).
-      default: ''
-      selector:
-        entity:
-          domain:
-          - sensor
-          device_class:
-          - temperature
-          multiple: false
-          reorder: false
-    seuil_temp_jour:
-      name: Température extérieure de déclenchement en journée (°C)
-      description: Si la température max du jour atteint ce seuil, la chauffe se fera
-        en journée plutôt que la nuit.
-      default: 13
-      selector:
-        number:
-          min: 0.0
-          max: 30.0
-          step: 0.5
-          unit_of_measurement: °C
-          mode: slider
-    seuil_temp_nuit:
-      name: Température nocturne minimale pour la PAC (°C)
-      description: La PAC ne peut fonctionner la nuit (Heures Creuses) que si la température
-        nocturne prévue dépasse ce seuil.
-      default: 5
-      selector:
-        number:
-          min: -10.0
-          max: 20.0
-          step: 0.5
-          unit_of_measurement: °C
-          mode: slider
-    comportement_nuit_froide:
-      name: Action si la nuit est sous le seuil PAC
-      description: Choix du fonctionnement lorsqu'une chauffe nocturne est nécessaire
-        mais que la nuit est trop froide pour la PAC.
-      default: mode_hors_plage
-      selector:
-        select:
-          options:
-          - label: Chauffer en Heures Creuses avec le mode hors plage PAC (ex. électrique)
-            value: mode_hors_plage
-          - label: Reporter la chauffe PAC au pic de chaleur en journée (si journée
-              > seuil nuit)
-            value: report_jour
-          multiple: false
-          custom_value: false
-          sort: false
-    temp_min_pac:
-      name: Température extérieure minimale PAC en secours (°C)
-      description: Seuil bas de la fourchette d'utilisation de la PAC lors d'une chauffe
-        immédiate d'urgence.
-      default: -5
-      selector:
-        number:
-          min: -15.0
-          max: 15.0
-          step: 1.0
-          unit_of_measurement: °C
-          mode: slider
-    temp_max_pac:
-      name: Température extérieure maximale PAC (°C)
-      description: Seuil haut de la fourchette d'utilisation de la PAC.
-      default: 35
-      selector:
-        number:
-          min: 20.0
-          max: 50.0
-          step: 1.0
-          unit_of_measurement: °C
-          mode: slider
-    mode_hors_plage_pac:
-      name: Mode hors plage PAC (Secours & Nuit froide)
-      description: Mode utilisé lorsque la température extérieure interdit l'usage
-        économique de la PAC.
-      default: electric
-      selector:
-        select:
-          options:
-          - label: Électrique (electric)
-            value: electric
-          - label: Performance / Boost (performance)
-            value: performance
-          - label: Forte demande (high_demand)
-            value: high_demand
-          multiple: false
-          custom_value: false
-          sort: false
-    activer_optimisation_cout:
-      name: Activer l'optimisation automatique coût / COP
-      description: Compare automatiquement le coût thermique jour (Prix HP/HC ÷ COP prévu)
-        et nuit (Prix HC ÷ COP nuit) pour choisir le créneau le moins cher.
-      default: false
-      selector:
-        boolean: {}
-    prix_kwh_hp:
-      name: Prix du kWh en Heures Pleines (€/kWh)
-      description: Tarif unitaire en Heures Pleines utilisé pour le calcul coût/COP et l'historique.
-      default: 0.1538
-      selector:
-        number:
-          min: 0.01
-          max: 1.0
-          step: any
-          unit_of_measurement: €/kWh
-          mode: box
-    prix_kwh_hc:
-      name: Prix du kWh en Heures Creuses (€/kWh)
-      description: Tarif unitaire en Heures Creuses (nuit, mercredi/WE si configurés).
-      default: 0.1077
-      selector:
-        number:
-          min: 0.01
-          max: 1.0
-          step: any
-          unit_of_measurement: €/kWh
-          mode: box
-    sonde_energie:
-      name: Capteur d'énergie consommée (Optionnel)
-      description: Compteur d'énergie du chauffe-eau (Wh ou kWh) pour l'historique journalier du coût.
-      default: ''
-      selector:
-        entity:
-          domain:
-          - sensor
-          device_class:
-          - energy
-          multiple: false
-          reorder: false
-    entite_historique_cout:
-      name: Historique journalier du coût (Optionnel)
-      description: Entrée input_text (255 car.) stockant le coût des 14 derniers jours.
-      default: ''
-      selector:
-        entity:
-          domain:
-          - input_text
-          multiple: false
-          reorder: false
-    entite_ref_energie:
-      name: Référence compteur énergie (Optionnel)
-      description: Entrée input_number (kWh) mémorisant le relevé précédent pour le calcul horaire HC/HP.
-      default: ''
-      selector:
-        entity:
-          domain:
-          - input_number
-          multiple: false
-          reorder: false
-    heure_debut_jour:
-      name: Heure limite de début de chauffe en journée
-      description: Heure maximale de démarrage en journée hors HC été (démarre plus
-        tôt si le pic de chaleur est prévu avant).
-      default: '13:30:00'
-      selector:
-        time: {}
-    heure_fin_jour:
-      name: Fin du créneau de chauffe en journée
-      description: Heure à laquelle le chauffe-eau bascule en mode eco (hors HC été).
-      default: '17:00:00'
-      selector:
-        time: {}
-    heure_debut_hc:
-      name: Début des Heures Creuses (ou Hiver 01/11–31/03)
-      description: Heure de démarrage nocturne (utilisée toute l'année si les HC saisonnières
-        sont désactivées, sinon du 01/11 au 31/03).
-      default: '21:04:00'
-      selector:
-        time: {}
-    heure_fin_hc:
-      name: Fin des Heures Creuses (ou Hiver 01/11–31/03)
-      description: Heure à laquelle le chauffe-eau bascule en mode eco le matin (du
-        01/11 au 31/03 en mode saisonnier).
-      default: 05:04:00
-      selector:
-        time: {}
-    activer_hc_saisonnieres:
-      name: Activer les Heures Creuses saisonnières (Hiver / Été)
-      description: Si activé, applique les plages Été du 01/04 au 31/10 et les plages
-        Hiver ci-dessus du 01/11 au 31/03.
-      default: false
-      selector:
-        boolean: {}
-    heure_debut_hc_ete:
-      name: Début des Heures Creuses nuit — Été (01/04–31/10)
-      description: Heure de démarrage nocturne en saison Été.
-      default: '23:34:00'
-      selector:
-        time: {}
-    heure_fin_hc_ete:
-      name: Fin des Heures Creuses nuit — Été (01/04–31/10)
-      description: Heure de fin nocturne en saison Été.
-      default: 04:34:00
-      selector:
-        time: {}
-    heure_debut_hc_aprem_ete:
-      name: Début des Heures Creuses après-midi — Été (01/04–31/10)
-      description: Heure de début de la plage HC en journée durant l'Été (remplace
-        le créneau journée hors jours HC complets).
-      default: '14:04:00'
-      selector:
-        time: {}
-    heure_fin_hc_aprem_ete:
-      name: Fin des Heures Creuses après-midi — Été (01/04–31/10)
-      description: Heure de fin de la plage HC en journée durant l'Été.
-      default: '17:04:00'
-      selector:
-        time: {}
-    jours_hc_complets:
-      name: Jours complets en Heures Creuses (00h00–24h00)
-      description: 'Jours de la semaine entièrement en Heures Creuses (ex. mercredi
-        et week-end) : privilégie la PAC au pic de chaleur de la journée et ne reporte
-        pas le secours.'
-      default: []
-      selector:
-        select:
-          multiple: true
-          options:
-          - label: Lundi
-            value: mon
-          - label: Mardi
-            value: tue
-          - label: Mercredi
-            value: wed
-          - label: Jeudi
-            value: thu
-          - label: Vendredi
-            value: fri
-          - label: Samedi
-            value: sat
-          - label: Dimanche
-            value: sun
-          custom_value: false
-          sort: false
+    confort_securite:
+      name: Confort, Douches & Anti-légionellose
+      icon: mdi:shower-head
+      collapsed: true
+      input:
+        nombre_douches_securite:
+          name: Nombre de douches de sécurité
+          description: Ajuste automatiquement le seuil de confort matin et la consigne (42 + 4 × douches, borné 50–62 °C).
+          default: 2
+          selector:
+            number:
+              min: 1.0
+              max: 6.0
+              step: 1.0
+              mode: box
+              unit_of_measurement: douches
+        forcer_temperature:
+          name: Forcer la température du chauffe-eau
+          description: Active le forçage manuel de la consigne ci-dessous dès l'enregistrement.
+          default: false
+          selector:
+            boolean: {}
+        temperature_forcee:
+          name: Température forcée (°C)
+          description: Consigne appliquée au ballon lorsque le forçage est activé.
+          default: 55
+          selector:
+            number:
+              min: 50.0
+              max: 62.0
+              step: 1.0
+              mode: slider
+              unit_of_measurement: °C
+        seuil_confort_matin:
+          name: Seuil de confort au réveil (°C)
+          description: Plancher minimal de confort le matin (max entre ce seuil et la cible douches).
+          default: 48
+          selector:
+            number:
+              min: 35.0
+              max: 65.0
+              step: 1.0
+              unit_of_measurement: °C
+              mode: slider
+        seuil_secours_eau:
+          name: Température minimale de secours (°C)
+          description: Déclenche une chauffe immédiate si l'eau descend sous ce seuil (hors absence).
+          default: 40
+          selector:
+            number:
+              min: 25.0
+              max: 55.0
+              step: 1.0
+              unit_of_measurement: °C
+              mode: slider
+        delai_avant_chauffe:
+          name: Délai avant chauffe prévue (heures)
+          description: Ne lance pas la chauffe de secours si une chauffe normale est prévue dans moins de X heures (0 pour désactiver).
+          default: 2
+          selector:
+            number:
+              min: 0.0
+              max: 12.0
+              step: 0.5
+              unit_of_measurement: h
+              mode: slider
+        hysteresis_chauffe:
+          name: Hystérésis de relance (°C)
+          description: Évite de relancer une chauffe si l'eau est déjà à (consigne − hystérésis) ou plus (0 pour désactiver).
+          default: 2
+          selector:
+            number:
+              min: 0.0
+              max: 8.0
+              step: 0.5
+              unit_of_measurement: °C
+              mode: slider
+        activer_anti_legionellose:
+          name: Cycle anti-légionellose hebdomadaire
+          description: Monte la consigne à la température sanitaire une fois par semaine lors de la chauffe principale.
+          default: false
+          selector:
+            boolean: {}
+        jour_anti_legionellose:
+          name: Jour du cycle anti-légionellose
+          description: Jour de la semaine où le cycle sanitaire s'applique.
+          default: sun
+          selector:
+            select:
+              options:
+              - label: Lundi
+                value: mon
+              - label: Mardi
+                value: tue
+              - label: Mercredi
+                value: wed
+              - label: Jeudi
+                value: thu
+              - label: Vendredi
+                value: fri
+              - label: Samedi
+                value: sat
+              - label: Dimanche
+                value: sun
+        temperature_anti_legionellose:
+          name: Température anti-légionellose (°C)
+          description: Consigne appliquée lors du cycle hebdomadaire.
+          default: 62
+          selector:
+            number:
+              min: 60.0
+              max: 65.0
+              step: 1.0
+              unit_of_measurement: °C
+              mode: slider
+
+    meteo_pac:
+      name: Météo & Plage Pompe à Chaleur (PAC)
+      icon: mdi:weather-partly-cloudy
+      collapsed: true
+      input:
+        entite_meteo:
+          name: Entité Météo (Optionnel)
+          description: Service météo avec prévisions horaires, ou vide si utilisation d'une sonde seule.
+          default: ''
+          selector:
+            entity:
+              domain:
+              - weather
+              multiple: false
+        sonde_temp_ext:
+          name: Sonde de température extérieure / ambiante (Optionnel)
+          description: Utilisée en priorité pour la température mesurée actuelle.
+          default: ''
+          selector:
+            entity:
+              domain:
+              - sensor
+              device_class:
+              - temperature
+              multiple: false
+        type_prise_air:
+          name: Prise d'air du chauffe-eau
+          description: Adapte la courbe d'estimation du COP (air extérieur plus sensible au froid que l'air ambiant).
+          default: exterieur
+          selector:
+            select:
+              options:
+              - label: Air extérieur (gainé dehors)
+                value: exterieur
+              - label: Air ambiant / local technique (garage, cellier)
+                value: ambiant
+        seuil_temp_jour:
+          name: Température extérieure de déclenchement en journée (°C)
+          description: Seuil utilisé si l'optimisation automatique coût/COP est désactivée.
+          default: 13
+          selector:
+            number:
+              min: 0.0
+              max: 30.0
+              step: 0.5
+              unit_of_measurement: °C
+              mode: slider
+        seuil_temp_nuit:
+          name: Température nocturne minimale pour la PAC (°C)
+          description: La PAC ne fonctionne la nuit (Heures Creuses) que si la température nocturne prévue dépasse ce seuil.
+          default: 5
+          selector:
+            number:
+              min: -10.0
+              max: 20.0
+              step: 0.5
+              unit_of_measurement: °C
+              mode: slider
+        comportement_nuit_froide:
+          name: Action si la nuit est sous le seuil PAC
+          description: Choix lorsqu'une chauffe nocturne est nécessaire mais que la nuit est trop froide pour la PAC.
+          default: mode_hors_plage
+          selector:
+            select:
+              options:
+              - label: Chauffer en Heures Creuses avec le mode hors plage PAC (ex. électrique)
+                value: mode_hors_plage
+              - label: Reporter la chauffe PAC au pic de chaleur en journée (si journée > seuil nuit)
+                value: report_jour
+        temp_min_pac:
+          name: Température extérieure minimale PAC en secours (°C)
+          description: Seuil bas de la fourchette d'utilisation de la PAC.
+          default: -5
+          selector:
+            number:
+              min: -15.0
+              max: 15.0
+              step: 1.0
+              unit_of_measurement: °C
+              mode: slider
+        temp_max_pac:
+          name: Température extérieure maximale PAC (°C)
+          description: Seuil haut de la fourchette d'utilisation de la PAC.
+          default: 35
+          selector:
+            number:
+              min: 20.0
+              max: 50.0
+              step: 1.0
+              unit_of_measurement: °C
+              mode: slider
+        mode_hors_plage_pac:
+          name: Mode hors plage PAC (Secours & Nuit froide)
+          description: Mode utilisé lorsque la température interdit l'usage économique de la PAC.
+          default: electric
+          selector:
+            select:
+              options:
+              - label: Électrique (electric)
+                value: electric
+              - label: Performance / Boost (performance)
+                value: performance
+              - label: Forte demande (high_demand)
+                value: high_demand
+
+    tarifs_cout_pv:
+      name: Tarifs, Optimisation Coût/COP & Surplus Solaire
+      icon: mdi:currency-eur
+      collapsed: true
+      input:
+        activer_optimisation_cout:
+          name: Activer l'optimisation automatique coût / COP
+          description: Compare le coût thermique jour (Prix ÷ COP prévu) et nuit (Prix HC ÷ COP nuit) pour choisir le créneau le moins cher.
+          default: false
+          selector:
+            boolean: {}
+        prix_kwh_hp:
+          name: Prix du kWh en Heures Pleines (€/kWh)
+          description: Tarif unitaire en Heures Pleines utilisé pour le calcul coût/COP et l'historique.
+          default: 0.1538
+          selector:
+            number:
+              min: 0.01
+              max: 1.0
+              step: any
+              unit_of_measurement: €/kWh
+              mode: box
+        prix_kwh_hc:
+          name: Prix du kWh en Heures Creuses (€/kWh)
+          description: Tarif unitaire en Heures Creuses (nuit, mercredi/WE si configurés).
+          default: 0.1077
+          selector:
+            number:
+              min: 0.01
+              max: 1.0
+              step: any
+              unit_of_measurement: €/kWh
+              mode: box
+        sonde_energie:
+          name: Capteur d'énergie consommée (Optionnel)
+          description: Compteur d'énergie du chauffe-eau (Wh ou kWh) pour l'historique journalier du coût.
+          default: ''
+          selector:
+            entity:
+              domain:
+              - sensor
+              device_class:
+              - energy
+              multiple: false
+        entite_historique_cout:
+          name: Historique journalier du coût (Optionnel)
+          description: Entrée input_text (255 car.) stockant le coût et les kWh des derniers jours.
+          default: ''
+          selector:
+            entity:
+              domain:
+              - input_text
+              multiple: false
+        entite_ref_energie:
+          name: Référence compteur énergie (Optionnel)
+          description: Entrée input_number (kWh) mémorisant le relevé précédent pour le calcul horaire HC/HP.
+          default: ''
+          selector:
+            entity:
+              domain:
+              - input_number
+              multiple: false
+        capteur_surplus_pv:
+          name: Capteur de surplus photovoltaïque (W, Optionnel)
+          description: Puissance injectée/disponible en W (positif = surplus) pour déclencher la PAC gratuitement en journée.
+          default: ''
+          selector:
+            entity:
+              domain:
+              - sensor
+              device_class:
+              - power
+              multiple: false
+        seuil_surplus_pv:
+          name: Seuil de déclenchement surplus PV (W)
+          description: Puissance minimale de surplus requise pendant 5 min pour lancer la chauffe PAC.
+          default: 800
+          selector:
+            number:
+              min: 200.0
+              max: 3000.0
+              step: 50.0
+              unit_of_measurement: W
+              mode: slider
+
+    horaires_hc:
+      name: Horaires Journée & Heures Creuses
+      icon: mdi:clock-outline
+      collapsed: true
+      input:
+        heure_debut_jour:
+          name: Heure limite de début de chauffe en journée
+          description: Heure maximale de démarrage en journée hors HC été (démarre plus tôt si le pic de chaleur est avant).
+          default: '13:30:00'
+          selector:
+            time: {}
+        heure_fin_jour:
+          name: Fin du créneau de chauffe en journée
+          description: Heure à laquelle le chauffe-eau bascule en mode eco (hors HC été).
+          default: '17:00:00'
+          selector:
+            time: {}
+        heure_debut_hc:
+          name: Début des Heures Creuses (ou Hiver 01/11–31/03)
+          description: Heure de démarrage nocturne (toute l'année ou Hiver si mode saisonnier).
+          default: '21:04:00'
+          selector:
+            time: {}
+        heure_fin_hc:
+          name: Fin des Heures Creuses (ou Hiver 01/11–31/03)
+          description: Heure à laquelle le chauffe-eau bascule en mode eco le matin.
+          default: '05:04:00'
+          selector:
+            time: {}
+        activer_hc_saisonnieres:
+          name: Activer les Heures Creuses saisonnières (Hiver / Été)
+          description: Applique les plages Été du 01/04 au 31/10 et Hiver du 01/11 au 31/03.
+          default: false
+          selector:
+            boolean: {}
+        heure_debut_hc_ete:
+          name: Début des Heures Creuses nuit — Été (01/04–31/10)
+          default: '23:34:00'
+          selector:
+            time: {}
+        heure_fin_hc_ete:
+          name: Fin des Heures Creuses nuit — Été (01/04–31/10)
+          default: '04:34:00'
+          selector:
+            time: {}
+        heure_debut_hc_aprem_ete:
+          name: Début des Heures Creuses après-midi — Été (01/04–31/10)
+          default: '14:04:00'
+          selector:
+            time: {}
+        heure_fin_hc_aprem_ete:
+          name: Fin des Heures Creuses après-midi — Été (01/04–31/10)
+          default: '17:04:00'
+          selector:
+            time: {}
+        jours_hc_complets:
+          name: Jours complets en Heures Creuses (00h00–24h00)
+          description: Jours entièrement en HC (ex. mercredi et week-end) — privilégie la PAC au pic de chaleur.
+          default: []
+          selector:
+            select:
+              multiple: true
+              options:
+              - label: Lundi
+                value: mon
+              - label: Mardi
+                value: tue
+              - label: Mercredi
+                value: wed
+              - label: Jeudi
+                value: thu
+              - label: Vendredi
+                value: fri
+              - label: Samedi
+                value: sat
+              - label: Dimanche
+                value: sun
+
+    absence:
+      name: Gestion des Absences
+      icon: mdi:bag-suitcase-outline
+      collapsed: true
+      input:
+        entite_absence:
+          name: Entité d'absence ou de présence (Optionnel)
+          description: Interrupteur virtuel ou capteur de présence pour activer automatiquement le mode absent.
+          default: ''
+          selector:
+            entity:
+              domain:
+              - input_boolean
+              - binary_sensor
+              multiple: false
+        logique_absence:
+          name: Condition d'absence sur l'entité ci-dessus
+          default: on_absent
+          selector:
+            select:
+              options:
+              - label: Activé (on) = Absent (ex. input_boolean Mode Vacances)
+                value: on_absent
+              - label: Désactivé (off) = Absent (ex. capteur Maison occupée)
+                value: off_absent
+        entite_duree_absence:
+          name: Entité Durée du mode absent (Optionnel)
+          description: Entité "Away mode duration" (number) du chauffe-eau.
+          default: ''
+          selector:
+            entity:
+              domain:
+              - number
+              multiple: false
+        jours_absence:
+          name: Durée appliquée en cas d'absence réelle (jours)
+          default: 7
+          selector:
+            number:
+              min: 1.0
+              max: 60.0
+              step: 1.0
+              unit_of_measurement: jours
+              mode: slider
+
 mode: queued
 max: 5
 variables:
@@ -447,8 +505,13 @@ variables:
   var_suivi_journal: !input suivi_journal
   var_alerte_tiede: !input alerte_eau_tiede
   var_delai_avant_chauffe: !input delai_avant_chauffe
+  var_hysteresis: !input hysteresis_chauffe
+  var_anti_legio: !input activer_anti_legionellose
+  var_jour_legio: !input jour_anti_legionellose
+  var_temp_legio: !input temperature_anti_legionellose
   var_meteo: !input entite_meteo
   var_sonde_ext: !input sonde_temp_ext
+  var_prise_air: !input type_prise_air
   var_seuil_temp: !input seuil_temp_jour
   var_seuil_temp_nuit: !input seuil_temp_nuit
   var_comportement_nuit: !input comportement_nuit_froide
@@ -461,6 +524,8 @@ variables:
   var_sonde_energie: !input sonde_energie
   var_hist_cout: !input entite_historique_cout
   var_ref_energie: !input entite_ref_energie
+  var_surplus_pv: !input capteur_surplus_pv
+  var_seuil_pv: !input seuil_surplus_pv
   var_heure_debut_jour: !input heure_debut_jour
   var_heure_fin_jour: !input heure_fin_jour
   var_heure_debut_hc: !input heure_debut_hc
@@ -471,8 +536,8 @@ variables:
   var_heure_debut_hc_aprem_ete: !input heure_debut_hc_aprem_ete
   var_heure_fin_hc_aprem_ete: !input heure_fin_hc_aprem_ete
   var_jours_hc_complets: !input jours_hc_complets
-  log_name: '{{ {''fr'': ''Suivi Chauffe-eau'', ''en'': ''Water Heater Tracking'',
-    ''de'': ''Warmwasser-Verlauf''}[var_langue] | default(''Suivi Chauffe-eau'') }}'
+  log_name: "{{ {'fr': 'Suivi Chauffe-eau', 'en': 'Water Heater Tracking', 'de': 'Warmwasser-Verlauf'}[var_langue] | default('Suivi Chauffe-eau') }}"
+
 triggers:
 - trigger: time
   at: !input heure_fin_hc
@@ -482,7 +547,7 @@ triggers:
   id: fin_hc_ete
 - trigger: time_pattern
   minutes: 0
-  id: check_pic_chaleur
+  id: check_horaire
 - trigger: time
   at: !input heure_debut_jour
   id: debut_jour
@@ -507,21 +572,30 @@ triggers:
   id: secours_eau_froide
 - trigger: event
   event_type: state_changed
+  event_data:
+    entity_id: !input entite_absence
   id: changement_absence
 - trigger: event
   event_type: automation_reloaded
   id: changement_reglage_temp
+
 conditions:
 - condition: template
-  value_template: "{% if trigger.id == 'changement_absence' %}\n  {{ var_entite_absence
-    not in [none, '', []]\n     and trigger.event.data.entity_id == var_entite_absence\n
-    \    and (trigger.event.data.old_state.state | default('unknown')) not in ['unknown',
-    'unavailable']\n     and (trigger.event.data.new_state.state | default('unknown'))
-    not in ['unknown', 'unavailable'] }}\n{% else %}\n  true\n{% endif %}\n"
+  value_template: >
+    {% if trigger.id == 'changement_absence' %}
+      {{ var_entite_absence not in [none, '', []]
+         and (trigger.event.data.old_state.state | default('unknown')) not in ['unknown', 'unavailable']
+         and (trigger.event.data.new_state.state | default('unknown')) not in ['unknown', 'unavailable'] }}
+    {% else %}
+      true
+    {% endif %}
+
 actions:
 - if:
   - condition: template
-    value_template: '{{ var_meteo not in [none, '''', []] }}'
+    value_template: >
+      {{ var_meteo not in [none, '', []]
+         and trigger.id in ['check_horaire', 'debut_jour', 'debut_hc_aprem_ete', 'debut_hc', 'debut_hc_ete', 'secours_eau_froide'] }}
   then:
   - action: weather.get_forecasts
     target:
@@ -537,170 +611,242 @@ actions:
       type: hourly
     response_variable: meteo_horaire
     continue_on_error: true
+
 - variables:
-    est_saison_ete: '{{ var_hc_saisonnieres and (now().month in [4, 5, 6, 7, 8, 9,
-      10]) }}'
-    jour_semaine_code: '{{ [''mon'', ''tue'', ''wed'', ''thu'', ''fri'', ''sat'',
-      ''sun''][now().weekday()] }}'
-    est_jour_hc_complet: '{{ jour_semaine_code in (var_jours_hc_complets | default([],
-      true)) }}'
-    hc_debut_actif: '{{ var_heure_debut_hc_ete if est_saison_ete else var_heure_debut_hc
-      }}'
-    hc_fin_actif: '{{ var_heure_fin_hc_ete if est_saison_ete else var_heure_fin_hc
-      }}'
-    heure_debut_jour_actif: '{{ var_heure_debut_hc_aprem_ete if (est_saison_ete and
-      not est_jour_hc_complet) else var_heure_debut_jour }}'
-    heure_fin_jour_actif: '{{ var_heure_fin_hc_aprem_ete if (est_saison_ete and not
-      est_jour_hc_complet) else var_heure_fin_jour }}'
-    temp_eau_actuelle: '{{ states(var_sonde_eau) | float(-1) }}'
-    temp_ext_actuelle: "{% if var_sonde_ext not in [none, '', []] and has_value(var_sonde_ext) %}\n  {{ states(var_sonde_ext) | float(10) }}\n{% elif var_meteo not in [none, '', []] %}\n  {{ state_attr(var_meteo, 'temperature') | float(10) }}\n{% else %}\n  10\n{% endif %}\n"
-    en_absence: "{% if var_entite_absence not in [none, '', []] %}\n  {% set st =
-      states(var_entite_absence) %}\n  {{ st == 'on' if var_logique_absence == 'on_absent'
-      else st == 'off' }}\n{% else %}\n  {{ state_attr(var_chauffe_eau, 'away_mode')
-      in ['on', true, 'true'] }}\n{% endif %}\n"
-    forcer_actif: '{{ var_forcer_temp in [true, ''true'', ''on''] }}'
-    nb_douches_val: '{{ var_nb_douches | int(2) }}'
-    seuil_douches: '{{ [[42 + 4 * nb_douches_val, 46] | max, 62] | min }}'
-    seuil_confort_effectif: "{% if forcer_actif %}\n  {{ [[var_temp_forcee | float(55),
-      50] | max, 62] | min }}\n{% else %}\n  {{ [seuil_douches | float(50), var_seuil_confort
-      | float(48)] | max }}\n{% endif %}\n"
-    consigne_ballon_cible: '{{ [[seuil_confort_effectif | float(52), 50] | max, 62]
-      | min }}'
-    evaluer_lendemain: '{{ now() >= today_at(heure_fin_jour_actif) }}'
-    jour_cible_str: "{% if evaluer_lendemain %}\n  {{ (now() + timedelta(days=1)).strftime('%Y-%m-%d')
-      }}\n{% else %}\n  {{ now().strftime('%Y-%m-%d') }}\n{% endif %}\n"
-    pic_info: "{% set ns = namespace(max_t=-99, best_dt=none) %} {% if meteo_horaire
-      is defined and var_meteo in meteo_horaire and meteo_horaire[var_meteo].forecast
-      | length > 0 %}\n  {% set h_start = strptime(hc_fin_actif, '%H:%M:%S').time()
-      %}\n  {% set h_end = strptime(heure_fin_jour_actif, '%H:%M:%S').time() %}\n
-      \ {% for f in meteo_horaire[var_meteo].forecast %}\n    {% set dt = as_datetime(f.datetime)
-      | as_local %}\n    {% if dt.strftime('%Y-%m-%d') == jour_cible_str and dt.time()
-      >= h_start and dt.time() <= h_end %}\n      {% if f.temperature | float(-99)
-      > ns.max_t %}\n        {% set ns.max_t = f.temperature | float(-99) %}\n        {%
-      set ns.best_dt = dt %}\n      {% endif %}\n    {% endif %}\n  {% endfor %}\n{%
-      endif %} {{ {'max_t': ns.max_t, 'heure': ns.best_dt.strftime('%H:%M:%S') if
-      ns.best_dt is not none else heure_debut_jour_actif} | to_json }}\n"
-    pic_data: '{{ pic_info | from_json }}'
-    temp_max: "{% if pic_data.max_t > -90 %}\n  {{ pic_data.max_t | float(10) }}\n{%
-      elif meteo_jour is defined and var_meteo in meteo_jour and meteo_jour[var_meteo].forecast
-      | length > 0 %}\n  {% set idx = 1 if (evaluer_lendemain and meteo_jour[var_meteo].forecast
-      | length > 1) else 0 %}\n  {{ meteo_jour[var_meteo].forecast[idx].temperature
-      | float(10) }}\n{% else %}\n  {{ temp_ext_actuelle | float(10) }}\n{% endif %}\n"
-    temp_min_nuit: "{% set hc_start = today_at(hc_debut_actif) %} {% set hc_end =
-      today_at(hc_fin_actif) %} {% if hc_start > hc_end %}\n  {% if now() < hc_end
-      %}\n    {% set nuit_debut = hc_start - timedelta(days=1) %}\n    {% set nuit_fin
-      = hc_end %}\n  {% else %}\n    {% set nuit_debut = hc_start %}\n    {% set nuit_fin
-      = hc_end + timedelta(days=1) %}\n  {% endif %}\n{% else %}\n  {% set nuit_debut
-      = hc_start %}\n  {% set nuit_fin = hc_end %}\n{% endif %} {% set ns = namespace(min_t=99,
-      count=0) %} {% if meteo_horaire is defined and var_meteo in meteo_horaire and
-      meteo_horaire[var_meteo].forecast | length > 0 %}\n  {% for f in meteo_horaire[var_meteo].forecast
-      %}\n    {% set dt = as_datetime(f.datetime) | as_local %}\n    {% if dt >= (nuit_debut
-      - timedelta(hours=1)) and dt <= nuit_fin %}\n      {% set t = f.temperature
-      | float(99) %}\n      {% if t < ns.min_t %}\n        {% set ns.min_t = t %}\n
-      \     {% endif %}\n      {% set ns.count = ns.count + 1 %}\n    {% endif %}\n
-      \ {% endfor %}\n{% endif %} {% if ns.count > 0 and ns.min_t < 90 %}\n  {{ ns.min_t
-      | float }}\n{% elif meteo_jour is defined and var_meteo in meteo_jour and meteo_jour[var_meteo].forecast
-      | length > 0 %}\n  {% set idx = 1 if (evaluer_lendemain and meteo_jour[var_meteo].forecast
-      | length > 1) else 0 %}\n  {{ meteo_jour[var_meteo].forecast[idx].templow |
-      default(temp_ext_actuelle) | float(10) }}\n{% else %}\n  {{ temp_ext_actuelle
-      | float(10) }}\n{% endif %}\n"
-    pac_autorisee_nuit: '{{ (temp_min_nuit | float(10)) > (var_seuil_temp_nuit | float(5))
-      }}'
-    mode_nuit: '{{ ''heat_pump'' if pac_autorisee_nuit else var_mode_hors_plage }}'
-    heure_pic_chaleur: '{{ pic_data.heure }}'
-    heure_cible_jour: "{% if est_saison_ete and not est_jour_hc_complet %}\n  {{ heure_debut_jour_actif
-      }}\n{% elif today_at(heure_pic_chaleur) < today_at(heure_debut_jour_actif) %}\n
-      \ {{ heure_pic_chaleur }}\n{% else %}\n  {{ heure_debut_jour_actif }}\n{% endif
-      %}\n"
-    pac_utilisable_secours: '{{ (var_temp_min_pac | float(-5)) <= (temp_ext_actuelle
-      | float(10)) <= (var_temp_max_pac | float(35)) }}'
-    mode_secours: '{{ ''heat_pump'' if pac_utilisable_secours else var_mode_hors_plage
-      }}'
-    cop_jour_est: '{{ [1.5, 2.0 + 0.06 * (temp_max | float(10))] | max | round(2) }}'
-    cop_nuit_est: '{{ ([1.5, 2.0 + 0.06 * (temp_min_nuit | float(5))] | max | round(2))
-      if pac_autorisee_nuit else 1.0 }}'
-    prix_jour_effectif: '{{ (var_prix_hc | float(0.1077)) if est_jour_hc_complet else
-      (var_prix_hp | float(0.1538)) }}'
-    cout_thermique_jour: '{{ ((prix_jour_effectif | float(0.1538)) / (cop_jour_est | float(2.5)))
-      | round(4) }}'
-    cout_thermique_nuit: '{{ ((var_prix_hc | float(0.1077)) / (cop_nuit_est | float(2.3)))
-      | round(4) }}'
-    chauffe_jour_rentable: "{% set seuil_j = var_seuil_temp | float(13) %} {% set
-      seuil_n = var_seuil_temp_nuit | float(5) %} {% if est_jour_hc_complet and (temp_max
-      | float(0)) >= (var_temp_min_pac | float(-5)) %}\n  true\n{% elif var_opti_cout
-      in [true, 'true', 'on'] %}\n  {{ (temp_max | float(0)) >= (var_temp_min_pac | float(-5))
-      and (cout_thermique_jour | float(1)) < (cout_thermique_nuit | float(1)) }}\n{% elif
-      (temp_max | float(0)) >= seuil_j %}\n  true\n{% elif var_comportement_nuit == 'report_jour'
-      and (not pac_autorisee_nuit) and (temp_max | float(0)) > seuil_n %}\n  true\n{%
-      else %}\n  false\n{% endif %}\n"
-    eau_trop_froide: '{{ (temp_eau_actuelle | float(50)) < (var_seuil_secours | float(40))
-      }}'
-    eau_insuffisante_matin: '{{ (temp_eau_actuelle | float(50)) < (seuil_confort_effectif
-      | float(48)) }}'
-    diff_matin_h: '{{ ((today_at(hc_fin_actif) - now()).total_seconds() / 3600) |
-      round(2) }}'
-    rattrapage_matin: '{{ (0 < (diff_matin_h | float(-1)) <= 2.1) and eau_insuffisante_matin
-      }}'
-    mode_rattrapage_matin: '{{ var_mode_hors_plage if (diff_matin_h | float(2)) <=
-      1.1 else mode_nuit }}'
-    chauffe_imminente: "{% set delai = var_delai_avant_chauffe | float(0) %} {% if
-      est_jour_hc_complet or delai <= 0 %}\n  false\n{% else %}\n  {% set cible_str
-      = heure_cible_jour if chauffe_jour_rentable else hc_debut_actif %}\n  {% set
-      cible = today_at(cible_str) %}\n  {% if cible < now() %}\n    {% set cible =
-      cible + timedelta(days=1) %}\n  {% endif %}\n  {% set heures_restantes = (cible
-      - now()).total_seconds() / 3600 %}\n  {{ heures_restantes <= delai }}\n{% endif
-      %}\n"
-    heures_restantes_debug: "{% set cible_str = heure_cible_jour if chauffe_jour_rentable
-      else hc_debut_actif %} {% set cible = today_at(cible_str) %} {% if cible < now()
-      %}\n  {% set cible = cible + timedelta(days=1) %}\n{% endif %} {{ ((cible -
-      now()).total_seconds() / 3600) | round(1) }}\n"
+    est_saison_ete: "{{ var_hc_saisonnieres and (now().month in [4, 5, 6, 7, 8, 9, 10]) }}"
+    jour_semaine_code: "{{ ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'][now().weekday()] }}"
+    est_jour_hc_complet: "{{ jour_semaine_code in (var_jours_hc_complets | default([], true)) }}"
+    hc_debut_actif: "{{ var_heure_debut_hc_ete if est_saison_ete else var_heure_debut_hc }}"
+    hc_fin_actif: "{{ var_heure_fin_hc_ete if est_saison_ete else var_heure_fin_hc }}"
+    heure_debut_jour_actif: "{{ var_heure_debut_hc_aprem_ete if (est_saison_ete and not est_jour_hc_complet) else var_heure_debut_jour }}"
+    heure_fin_jour_actif: "{{ var_heure_fin_hc_aprem_ete if (est_saison_ete and not est_jour_hc_complet) else var_heure_fin_jour }}"
+    eau_valide: "{{ has_value(var_sonde_eau) }}"
+    temp_eau_actuelle: "{{ states(var_sonde_eau) | float(-1) if eau_valide else -1 }}"
+    temp_ext_actuelle: >
+      {% if var_sonde_ext not in [none, '', []] and has_value(var_sonde_ext) %}
+        {{ states(var_sonde_ext) | float(10) }}
+      {% elif var_meteo not in [none, '', []] and state_attr(var_meteo, 'temperature') is not none %}
+        {{ state_attr(var_meteo, 'temperature') | float(10) }}
+      {% else %}
+        10
+      {% endif %}
+    en_absence: >
+      {% if var_entite_absence not in [none, '', []] %}
+        {% set st = states(var_entite_absence) %}
+        {{ st == 'on' if var_logique_absence == 'on_absent' else st == 'off' }}
+      {% else %}
+        {{ state_attr(var_chauffe_eau, 'away_mode') in ['on', true, 'true'] }}
+      {% endif %}
+    forcer_actif: "{{ var_forcer_temp in [true, 'true', 'on'] }}"
+    legio_active_aujourdhui: "{{ (var_anti_legio in [true, 'true', 'on']) and (jour_semaine_code == var_jour_legio) and not forcer_actif }}"
+    nb_douches_val: "{{ var_nb_douches | int(2) }}"
+    seuil_douches: "{{ [[42 + 4 * nb_douches_val, 46] | max, 62] | min }}"
+    seuil_confort_effectif: >
+      {% if forcer_actif %}
+        {{ [[var_temp_forcee | float(55), 50] | max, 62] | min }}
+      {% else %}
+        {{ [seuil_douches | float(50), var_seuil_confort | float(48)] | max }}
+      {% endif %}
+    consigne_ballon_cible: >
+      {% set base = [[seuil_confort_effectif | float(52), 50] | max, 62] | min %}
+      {{ [[var_temp_legio | float(62), base] | max, 65] | min if legio_active_aujourdhui else base }}
+    besoin_chauffe_hyst: >
+      {% set h = var_hysteresis | float(2) %}
+      {{ (not eau_valide) or legio_active_aujourdhui or h <= 0 or (temp_eau_actuelle < (consigne_ballon_cible - h)) }}
+    evaluer_lendemain: "{{ now() >= today_at(heure_fin_jour_actif) }}"
+    jour_cible_str: "{{ (now() + timedelta(days=1)).strftime('%Y-%m-%d') if evaluer_lendemain else now().strftime('%Y-%m-%d') }}"
+    pic_info: >
+      {% set ns = namespace(max_t=-99, best_dt=none) %}
+      {% if meteo_horaire is defined and var_meteo in meteo_horaire and meteo_horaire[var_meteo].forecast | length > 0 %}
+        {% set h_start = strptime(hc_fin_actif, '%H:%M:%S').time() %}
+        {% set h_end = strptime(heure_fin_jour_actif, '%H:%M:%S').time() %}
+        {% for f in meteo_horaire[var_meteo].forecast %}
+          {% set dt = as_datetime(f.datetime) | as_local %}
+          {% if dt.strftime('%Y-%m-%d') == jour_cible_str and dt.time() >= h_start and dt.time() <= h_end %}
+            {% if f.temperature | float(-99) > ns.max_t %}
+              {% set ns.max_t = f.temperature | float(-99) %}
+              {% set ns.best_dt = dt %}
+            {% endif %}
+          {% endif %}
+        {% endfor %}
+      {% endif %}
+      {{ {'max_t': ns.max_t, 'heure': ns.best_dt.strftime('%H:%M:%S') if ns.best_dt is not none else heure_debut_jour_actif} | to_json }}
+    pic_data: "{{ pic_info | from_json }}"
+    temp_max: >
+      {% if pic_data.max_t > -90 %}
+        {{ pic_data.max_t | float(10) }}
+      {% elif meteo_jour is defined and var_meteo in meteo_jour and meteo_jour[var_meteo].forecast | length > 0 %}
+        {% set idx = 1 if (evaluer_lendemain and meteo_jour[var_meteo].forecast | length > 1) else 0 %}
+        {{ meteo_jour[var_meteo].forecast[idx].temperature | float(10) }}
+      {% else %}
+        {{ temp_ext_actuelle | float(10) }}
+      {% endif %}
+    temp_min_nuit: >
+      {% set hc_start = today_at(hc_debut_actif) %}
+      {% set hc_end = today_at(hc_fin_actif) %}
+      {% if hc_start > hc_end %}
+        {% if now() < hc_end %}
+          {% set nuit_debut = hc_start - timedelta(days=1) %}
+          {% set nuit_fin = hc_end %}
+        {% else %}
+          {% set nuit_debut = hc_start %}
+          {% set nuit_fin = hc_end + timedelta(days=1) %}
+        {% endif %}
+      {% else %}
+        {% set nuit_debut = hc_start %}
+        {% set nuit_fin = hc_end %}
+      {% endif %}
+      {% set ns = namespace(min_t=99, count=0) %}
+      {% if meteo_horaire is defined and var_meteo in meteo_horaire and meteo_horaire[var_meteo].forecast | length > 0 %}
+        {% for f in meteo_horaire[var_meteo].forecast %}
+          {% set dt = as_datetime(f.datetime) | as_local %}
+          {% if dt >= (nuit_debut - timedelta(hours=1)) and dt <= nuit_fin %}
+            {% set t = f.temperature | float(99) %}
+            {% if t < ns.min_t %}{% set ns.min_t = t %}{% endif %}
+            {% set ns.count = ns.count + 1 %}
+          {% endif %}
+        {% endfor %}
+      {% endif %}
+      {% if ns.count > 0 and ns.min_t < 90 %}
+        {{ ns.min_t | float }}
+      {% elif meteo_jour is defined and var_meteo in meteo_jour and meteo_jour[var_meteo].forecast | length > 0 %}
+        {% set idx = 1 if (evaluer_lendemain and meteo_jour[var_meteo].forecast | length > 1) else 0 %}
+        {{ meteo_jour[var_meteo].forecast[idx].templow | default(temp_ext_actuelle) | float(10) }}
+      {% else %}
+        {{ temp_ext_actuelle | float(10) }}
+      {% endif %}
+    pac_autorisee_nuit: "{{ (temp_min_nuit | float(10)) > (var_seuil_temp_nuit | float(5)) }}"
+    mode_nuit: "{{ 'heat_pump' if pac_autorisee_nuit else var_mode_hors_plage }}"
+    heure_pic_chaleur: "{{ pic_data.heure }}"
+    heure_cible_jour: >
+      {% if est_saison_ete and not est_jour_hc_complet %}
+        {{ heure_debut_jour_actif }}
+      {% elif today_at(heure_pic_chaleur) < today_at(heure_debut_jour_actif) %}
+        {{ heure_pic_chaleur }}
+      {% else %}
+        {{ heure_debut_jour_actif }}
+      {% endif %}
+    pac_utilisable_secours: "{{ (var_temp_min_pac | float(-5)) <= (temp_ext_actuelle | float(10)) <= (var_temp_max_pac | float(35)) }}"
+    mode_secours: "{{ 'heat_pump' if pac_utilisable_secours else var_mode_hors_plage }}"
+    cop_jour_est: >
+      {% set t = temp_max | float(10) %}
+      {{ ([1.8, 2.6 + 0.03 * t] | max if var_prise_air == 'ambiant' else [1.5, 2.0 + 0.06 * t] | max) | round(2) }}
+    cop_nuit_est: >
+      {% set t = temp_min_nuit | float(5) %}
+      {% if not pac_autorisee_nuit %}
+        1.0
+      {% elif var_prise_air == 'ambiant' %}
+        {{ [1.8, 2.6 + 0.03 * t] | max | round(2) }}
+      {% else %}
+        {{ [1.5, 2.0 + 0.06 * t] | max | round(2) }}
+      {% endif %}
+    prix_jour_effectif: "{{ (var_prix_hc | float(0.1077)) if est_jour_hc_complet else (var_prix_hp | float(0.1538)) }}"
+    cout_thermique_jour: "{{ ((prix_jour_effectif | float(0.1538)) / (cop_jour_est | float(2.5))) | round(4) }}"
+    cout_thermique_nuit: "{{ ((var_prix_hc | float(0.1077)) / (cop_nuit_est | float(2.3))) | round(4) }}"
+    surplus_pv_actif: >
+      {{ var_surplus_pv not in [none, '', []]
+         and has_value(var_surplus_pv)
+         and (states(var_surplus_pv) | float(0)) >= (var_seuil_pv | float(800)) }}
+    chauffe_jour_rentable: >
+      {% set seuil_j = var_seuil_temp | float(13) %}
+      {% set seuil_n = var_seuil_temp_nuit | float(5) %}
+      {% if est_jour_hc_complet and (temp_max | float(0)) >= (var_temp_min_pac | float(-5)) %}
+        true
+      {% elif var_opti_cout in [true, 'true', 'on'] %}
+        {{ (temp_max | float(0)) >= (var_temp_min_pac | float(-5)) and (cout_thermique_jour | float(1)) < (cout_thermique_nuit | float(1)) }}
+      {% elif (temp_max | float(0)) >= seuil_j %}
+        true
+      {% elif var_comportement_nuit == 'report_jour' and (not pac_autorisee_nuit) and (temp_max | float(0)) > seuil_n %}
+        true
+      {% else %}
+        false
+      {% endif %}
+    eau_trop_froide: "{{ eau_valide and (temp_eau_actuelle | float(50)) < (var_seuil_secours | float(40)) }}"
+    eau_insuffisante_matin: "{{ eau_valide and (temp_eau_actuelle | float(50)) < (seuil_confort_effectif | float(48)) }}"
+    diff_matin_h: "{{ ((today_at(hc_fin_actif) - now()).total_seconds() / 3600) | round(2) }}"
+    rattrapage_matin: "{{ (0 < (diff_matin_h | float(-1)) <= 2.1) and eau_insuffisante_matin }}"
+    mode_rattrapage_matin: "{{ var_mode_hors_plage if (diff_matin_h | float(2)) <= 1.1 else mode_nuit }}"
+    chauffe_imminente: >
+      {% set delai = var_delai_avant_chauffe | float(0) %}
+      {% if est_jour_hc_complet or delai <= 0 %}
+        false
+      {% else %}
+        {% set cible_str = heure_cible_jour if chauffe_jour_rentable else hc_debut_actif %}
+        {% set cible = today_at(cible_str) %}
+        {% if cible < now() %}{% set cible = cible + timedelta(days=1) %}{% endif %}
+        {{ ((cible - now()).total_seconds() / 3600) <= delai }}
+      {% endif %}
+    heures_restantes_debug: >
+      {% set cible_str = heure_cible_jour if chauffe_jour_rentable else hc_debut_actif %}
+      {% set cible = today_at(cible_str) %}
+      {% if cible < now() %}{% set cible = cible + timedelta(days=1) %}{% endif %}
+      {{ ((cible - now()).total_seconds() / 3600) | round(1) }}
+
+# 1. Suivi horaire du coût & kWh (indépendant du choose)
 - if:
   - condition: trigger
-    id: check_pic_chaleur
+    id: check_horaire
   - condition: template
-    value_template: '{{ var_sonde_energie not in [none, '''', []] and var_hist_cout
-      not in [none, '''', []] and var_ref_energie not in [none, '''', []] and has_value(var_sonde_energie)
-      }}'
+    value_template: >
+      {{ var_sonde_energie not in [none, '', []]
+         and var_hist_cout not in [none, '', []]
+         and var_ref_energie not in [none, '', []]
+         and has_value(var_sonde_energie) }}
   then:
   - variables:
-      energie_kwh_actuelle: "{% set u = state_attr(var_sonde_energie, 'unit_of_measurement')
-        | default('kWh') %} {% set v = states(var_sonde_energie) | float(0) %} {{
-        ((v / 1000.0) if u == 'Wh' else v) | round(4) }}"
-      ref_kwh_prec: '{{ states(var_ref_energie) | float(0) }}'
-      delta_kwh: '{{ (energie_kwh_actuelle - ref_kwh_prec) if (ref_kwh_prec > 0 and
-        energie_kwh_actuelle >= ref_kwh_prec) else 0.0 }}'
-      heure_ecoulee_hc: "{% set t_mid = now() - timedelta(minutes=30) %} {% set jour_mid
-        = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'][t_mid.weekday()] %} {%
-        if jour_mid in (var_jours_hc_complets | default([], true)) %}\n  true\n{%
-        else %}\n  {% set tm = t_mid.time() %}\n  {% set h1 = strptime(hc_debut_actif,
-        '%H:%M:%S').time() %}\n  {% set h2 = strptime(hc_fin_actif, '%H:%M:%S').time()
-        %}\n  {% set in_nuit = (tm >= h1 or tm < h2) if h1 > h2 else (tm >= h1 and
-        tm < h2) %}\n  {% set ha1 = strptime(var_heure_debut_hc_aprem_ete, '%H:%M:%S').time()
-        %}\n  {% set ha2 = strptime(var_heure_fin_hc_aprem_ete, '%H:%M:%S').time()
-        %}\n  {% set in_aprem = est_saison_ete and (tm >= ha1 and tm < ha2) %}\n  {{
-        in_nuit or in_aprem }}\n{% endif %}"
-      delta_cout: '{{ (delta_kwh | float(0)) * ((var_prix_hc | float(0.1077)) if
-        heure_ecoulee_hc else (var_prix_hp | float(0.1538))) }}'
-      nouvel_historique_cout: "{% set t_mid = now() - timedelta(minutes=30) %} {%
-        set j_str = t_mid.strftime('%d/%m') %} {% set cur = states(var_hist_cout)
-        | default('', true) %} {% set parts = cur.split('|') | reject('eq', '') |
-        list if cur not in ['unknown', 'unavailable', ''] else [] %} {% if parts |
-        length > 0 and parts[0].startswith(j_str ~ ':') %}\n  {% set old_val = parts[0].split(':')[1].replace('€',
-        '') | float(0) %}\n  {% set new_val = (old_val + (delta_cout | float(0)))
-        | round(2) %}\n  {% set rest = parts[1:] %}\n{% else %}\n  {% set new_val
-        = (delta_cout | float(0)) | round(2) %}\n  {% set rest = parts %}\n{% endif
-        %} {% set head = j_str ~ ':' ~ ('%.2f' | format(new_val)) ~ '€' %} {{ ([head]
-        + rest)[:14] | join('|') }}"
+      energie_kwh_actuelle: >
+        {% set u = state_attr(var_sonde_energie, 'unit_of_measurement') | default('kWh') %}
+        {% set v = states(var_sonde_energie) | float(0) %}
+        {{ ((v / 1000.0) if u == 'Wh' else v) | round(4) }}
+      ref_kwh_prec: "{{ states(var_ref_energie) | float(0) }}"
+      delta_kwh: "{{ (energie_kwh_actuelle - ref_kwh_prec) if (ref_kwh_prec > 0 and energie_kwh_actuelle >= ref_kwh_prec) else 0.0 }}"
+      heure_ecoulee_hc: >
+        {% set t_mid = now() - timedelta(minutes=30) %}
+        {% set jour_mid = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'][t_mid.weekday()] %}
+        {% if jour_mid in (var_jours_hc_complets | default([], true)) %}
+          true
+        {% else %}
+          {% set tm = t_mid.time() %}
+          {% set h1 = strptime(hc_debut_actif, '%H:%M:%S').time() %}
+          {% set h2 = strptime(hc_fin_actif, '%H:%M:%S').time() %}
+          {% set in_nuit = (tm >= h1 or tm < h2) if h1 > h2 else (tm >= h1 and tm < h2) %}
+          {% set ha1 = strptime(var_heure_debut_hc_aprem_ete, '%H:%M:%S').time() %}
+          {% set ha2 = strptime(var_heure_fin_hc_aprem_ete, '%H:%M:%S').time() %}
+          {% set in_aprem = est_saison_ete and (tm >= ha1 and tm < ha2) %}
+          {{ in_nuit or in_aprem }}
+        {% endif %}
+      delta_cout: "{{ (delta_kwh | float(0)) * ((var_prix_hc | float(0.1077)) if heure_ecoulee_hc else (var_prix_hp | float(0.1538))) }}"
+      nouvel_historique_cout: >
+        {% set t_mid = now() - timedelta(minutes=30) %}
+        {% set j_str = t_mid.strftime('%d/%m') %}
+        {% set cur = states(var_hist_cout) | default('', true) %}
+        {% set parts = cur.split('|') | reject('eq', '') | list if cur not in ['unknown', 'unavailable', ''] else [] %}
+        {% if parts | length > 0 and parts[0].startswith(j_str ~ ':') %}
+          {% set body = parts[0].split(':')[1] %}
+          {% set old_eur = body.split('€')[0] | float(0) %}
+          {% set old_kwh = body.split('(')[1].replace('k)', '') | float(0) if '(' in body else 0.0 %}
+          {% set new_eur = (old_eur + (delta_cout | float(0))) | round(2) %}
+          {% set new_kwh = (old_kwh + (delta_kwh | float(0))) | round(1) %}
+          {% set rest = parts[1:] %}
+        {% else %}
+          {% set new_eur = (delta_cout | float(0)) | round(2) %}
+          {% set new_kwh = (delta_kwh | float(0)) | round(1) %}
+          {% set rest = parts %}
+        {% endif %}
+        {% set head = j_str ~ ':' ~ ('%.2f' | format(new_eur)) ~ '€(' ~ ('%.1f' | format(new_kwh)) ~ 'k)' %}
+        {{ ([head] + rest)[:12] | join('|') }}
   - action: input_text.set_value
     target:
       entity_id: !input entite_historique_cout
     data:
-      value: '{{ nouvel_historique_cout[:255] }}'
+      value: "{{ nouvel_historique_cout[:255] }}"
   - action: input_number.set_value
     target:
       entity_id: !input entite_ref_energie
     data:
-      value: '{{ energie_kwh_actuelle | round(3) }}'
+      value: "{{ energie_kwh_actuelle | round(3) }}"
+
+# 2. Décision & Pilotage du chauffe-eau
 - choose:
   - conditions:
     - condition: trigger
@@ -708,37 +854,22 @@ actions:
     sequence:
     - if:
       - condition: template
-        value_template: '{{ en_absence }}'
+        value_template: "{{ en_absence }}"
       then:
       - if:
         - condition: template
-          value_template: '{{ var_duree_absence not in [none, '''', []] }}'
+          value_template: "{{ var_duree_absence not in [none, '', []] }}"
         then:
         - action: number.set_value
           target:
             entity_id: !input entite_duree_absence
           data:
-            value: '{{ var_jours_absence }}'
+            value: "{{ var_jours_absence }}"
       - action: water_heater.set_away_mode
         target:
           entity_id: !input chauffe_eau
         data:
           away_mode: true
-      - if:
-        - condition: template
-          value_template: '{{ var_suivi_journal }}'
-        then:
-        - action: logbook.log
-          data:
-            name: '{{ log_name }}'
-            message: "{% if var_langue == 'en' %}\n  Away detected: Enabling away
-              mode ({{ var_jours_absence }} d). Water at {{ temp_eau_actuelle }}°C.\n{%
-              elif var_langue == 'de' %}\n  Abwesenheit erkannt: Abwesenheitsmodus
-              aktiviert ({{ var_jours_absence }} T). Wasser bei {{ temp_eau_actuelle
-              }}°C.\n{% else %}\n  Absence détectée : Activation du mode absent ({{
-              var_jours_absence }} j). Eau à {{ temp_eau_actuelle }}°C.\n{% endif
-              %}\n"
-            entity_id: !input sonde_temp_eau
       else:
       - action: water_heater.set_away_mode
         target:
@@ -749,120 +880,103 @@ actions:
         target:
           entity_id: !input chauffe_eau
         data:
-          operation_mode: '{{ ''heat_pump'' if eau_trop_froide else ''eco'' }}'
-      - if:
-        - condition: template
-          value_template: '{{ var_suivi_journal }}'
-        then:
-        - action: logbook.log
-          data:
-            name: '{{ log_name }}'
-            message: "{% if var_langue == 'en' %}\n  Return detected: Disabling away
-              mode — {{ 'HP heating started (water < ' ~ var_seuil_secours ~ '°C)'
-              if eau_trop_froide else 'Switching to eco mode' }}.\n{% elif var_langue
-              == 'de' %}\n  Rückkehr erkannt: Abwesenheitsmodus deaktiviert — {{ 'WP-Heizung
-              gestartet (Wasser < ' ~ var_seuil_secours ~ '°C)' if eau_trop_froide
-              else 'Wechsel in Eco-Modus' }}.\n{% else %}\n  Retour détecté : Désactivation
-              du mode absent — {{ 'Chauffe PAC lancée (eau < ' ~ var_seuil_secours
-              ~ '°C)' if eau_trop_froide else 'Passage en mode eco' }}.\n{% endif
-              %}\n"
-            entity_id: !input sonde_temp_eau
+          operation_mode: "{{ 'heat_pump' if eau_trop_froide else 'eco' }}"
+    - if:
+      - condition: template
+        value_template: "{{ var_suivi_journal }}"
+      then:
+      - action: logbook.log
+        data:
+          name: "{{ log_name }}"
+          entity_id: !input sonde_temp_eau
+          message: >
+            {{ {
+              'fr': ('Absence détectée : Mode absent (' ~ var_jours_absence ~ ' j).' if en_absence else 'Retour détecté : ' ~ ('Chauffe PAC lancée' if eau_trop_froide else 'Mode eco')) ~ ' Eau à ' ~ temp_eau_actuelle ~ '°C.',
+              'en': ('Away detected: Away mode (' ~ var_jours_absence ~ ' d).' if en_absence else 'Return detected: ' ~ ('HP started' if eau_trop_froide else 'Eco mode')) ~ ' Water at ' ~ temp_eau_actuelle ~ '°C.',
+              'de': ('Abwesenheit: Modus aktiv (' ~ var_jours_absence ~ ' T).' if en_absence else 'Rückkehr: ' ~ ('WP gestartet' if eau_trop_froide else 'Eco-Modus')) ~ ' Wasser bei ' ~ temp_eau_actuelle ~ '°C.'
+            }[var_langue] | default('') }}
+
   - conditions:
     - condition: trigger
       id: changement_reglage_temp
     - condition: template
-      value_template: '{{ not en_absence }}'
+      value_template: "{{ not en_absence }}"
     sequence:
     - if:
       - condition: template
-        value_template: '{{ (state_attr(var_chauffe_eau, ''temperature'') | float(0))
-          != (consigne_ballon_cible | float(52)) }}'
+        value_template: "{{ (state_attr(var_chauffe_eau, 'temperature') | float(0)) != (consigne_ballon_cible | float(52)) }}"
       then:
       - action: water_heater.set_temperature
         target:
           entity_id: !input chauffe_eau
         data:
-          temperature: '{{ consigne_ballon_cible }}'
+          temperature: "{{ consigne_ballon_cible }}"
     - if:
       - condition: template
-        value_template: '{{ forcer_actif and (temp_eau_actuelle | float(50)) < (consigne_ballon_cible
-          | float(55)) }}'
+        value_template: "{{ forcer_actif and (temp_eau_actuelle | float(50)) < (consigne_ballon_cible | float(55)) }}"
       then:
       - action: water_heater.set_operation_mode
         target:
           entity_id: !input chauffe_eau
         data:
-          operation_mode: '{{ mode_secours }}'
+          operation_mode: "{{ mode_secours }}"
     - if:
       - condition: template
-        value_template: '{{ var_suivi_journal and forcer_actif }}'
+        value_template: "{{ var_suivi_journal and forcer_actif }}"
       then:
       - action: logbook.log
         data:
-          name: '{{ log_name }}'
-          message: "{% if var_langue == 'en' %}\n  Forced setpoint: {{ consigne_ballon_cible
-            }}°C.\n{% elif var_langue == 'de' %}\n  Erzwungener Sollwert: {{ consigne_ballon_cible
-            }}°C.\n{% else %}\n  Consigne forcée : {{ consigne_ballon_cible }}°C.\n{%
-            endif %}\n"
+          name: "{{ log_name }}"
           entity_id: !input sonde_temp_eau
+          message: "{{ {'fr': 'Consigne forcée : ', 'en': 'Forced setpoint: ', 'de': 'Erzwungener Sollwert: '}[var_langue] }}{{ consigne_ballon_cible }}°C."
+
   - conditions:
     - condition: trigger
       id: secours_eau_froide
     - condition: template
-      value_template: '{{ not en_absence and not chauffe_imminente }}'
+      value_template: "{{ not en_absence }}"
     sequence:
-    - action: water_heater.set_operation_mode
-      target:
-        entity_id: !input chauffe_eau
-      data:
-        operation_mode: '{{ mode_secours }}'
     - if:
       - condition: template
-        value_template: '{{ var_suivi_journal }}'
+        value_template: "{{ not chauffe_imminente }}"
+      then:
+      - action: water_heater.set_operation_mode
+        target:
+          entity_id: !input chauffe_eau
+        data:
+          operation_mode: "{{ mode_secours }}"
+    - if:
+      - condition: template
+        value_template: "{{ var_suivi_journal }}"
       then:
       - action: logbook.log
         data:
-          name: '{{ log_name }}'
-          message: "{% if var_langue == 'en' %}\n  COLD WATER ALERT ({{ temp_eau_actuelle
-            }}°C < {{ var_seuil_secours }}°C): Immediate heating in '{{ mode_secours
-            }}' mode (Out: {{ temp_ext_actuelle }}°C).\n{% elif var_langue == 'de'
-            %}\n  KALTWASSER-ALARM ({{ temp_eau_actuelle }}°C < {{ var_seuil_secours
-            }}°C): Sofortheizung im Modus '{{ mode_secours }}' (Außen: {{ temp_ext_actuelle
-            }}°C).\n{% else %}\n  ALERTE EAU FROIDE ({{ temp_eau_actuelle }}°C < {{
-            var_seuil_secours }}°C) : Chauffe immédiate en mode '{{ mode_secours }}'
-            (Ext: {{ temp_ext_actuelle }}°C).\n{% endif %}\n"
+          name: "{{ log_name }}"
           entity_id: !input sonde_temp_eau
+          message: >
+            {% if not chauffe_imminente %}
+              {{ {'fr': 'ALERTE EAU FROIDE (' ~ temp_eau_actuelle ~ '°C < ' ~ var_seuil_secours ~ '°C) : Chauffe ' ~ mode_secours ~ ' (Ext: ' ~ temp_ext_actuelle ~ '°C).',
+                  'en': 'COLD WATER ALERT (' ~ temp_eau_actuelle ~ '°C < ' ~ var_seuil_secours ~ '°C): Heating ' ~ mode_secours ~ ' (Out: ' ~ temp_ext_actuelle ~ '°C).',
+                  'de': 'KALTWASSER-ALARM (' ~ temp_eau_actuelle ~ '°C < ' ~ var_seuil_secours ~ '°C): Heizung ' ~ mode_secours ~ ' (Außen: ' ~ temp_ext_actuelle ~ '°C).'}[var_langue] }}
+            {% else %}
+              {{ {'fr': 'Eau basse (' ~ temp_eau_actuelle ~ '°C) : secours reporté, prochaine chauffe dans ' ~ heures_restantes_debug ~ 'h.',
+                  'en': 'Low water (' ~ temp_eau_actuelle ~ '°C): backup deferred, next slot in ' ~ heures_restantes_debug ~ 'h.',
+                  'de': 'Niedrige Temp. (' ~ temp_eau_actuelle ~ '°C): Notheizung verschoben, nächste in ' ~ heures_restantes_debug ~ 'h.'}[var_langue] }}
+            {% endif %}
+
   - conditions:
-    - condition: trigger
-      id: secours_eau_froide
     - condition: template
-      value_template: '{{ not en_absence and chauffe_imminente }}'
+      value_template: >
+        {{ not en_absence and (
+             (trigger.id == 'fin_hc' and not est_saison_ete) or
+             (trigger.id == 'fin_hc_ete' and est_saison_ete) or
+             (trigger.id == 'fin_jour' and (not est_saison_ete or est_jour_hc_complet)) or
+             (trigger.id == 'fin_hc_aprem_ete' and est_saison_ete and not est_jour_hc_complet)
+           ) }}
     sequence:
     - if:
       - condition: template
-        value_template: '{{ var_suivi_journal }}'
-      then:
-      - action: logbook.log
-        data:
-          name: '{{ log_name }}'
-          message: "{% if var_langue == 'en' %}\n  Low water ({{ temp_eau_actuelle
-            }}°C < {{ var_seuil_secours }}°C) but backup deferred: next heating in
-            {{ heures_restantes_debug }}h.\n{% elif var_langue == 'de' %}\n  Niedrige
-            Temp. ({{ temp_eau_actuelle }}°C < {{ var_seuil_secours }}°C), Notheizung
-            verschoben: nächste Heizung in {{ heures_restantes_debug }}h.\n{% else
-            %}\n  Eau basse ({{ temp_eau_actuelle }}°C < {{ var_seuil_secours }}°C)
-            mais secours reporté : prochaine chauffe dans {{ heures_restantes_debug
-            }}h.\n{% endif %}\n"
-          entity_id: !input sonde_temp_eau
-  - conditions:
-    - condition: template
-      value_template: "{{ not en_absence and (\n   (trigger.id == 'fin_hc' and not
-        est_saison_ete) or\n   (trigger.id == 'fin_hc_ete' and est_saison_ete)\n)
-        }}\n"
-    sequence:
-    - if:
-      - condition: template
-        value_template: '{{ not eau_trop_froide }}'
+        value_template: "{{ not eau_trop_froide }}"
       then:
       - action: water_heater.set_operation_mode
         target:
@@ -871,254 +985,115 @@ actions:
           operation_mode: eco
     - if:
       - condition: template
-        value_template: '{{ var_suivi_journal }}'
+        value_template: "{{ var_suivi_journal }}"
       then:
       - action: logbook.log
         data:
-          name: '{{ log_name }}'
-          message: "{% if var_langue == 'en' %}\n  Off-peak end: Water at {{ temp_eau_actuelle
-            }}°C — {{ 'Keeping heating (water < ' ~ var_seuil_secours ~ '°C)' if eau_trop_froide
-            else 'Switching to eco mode' }}.\n{% elif var_langue == 'de' %}\n  Ende
-            Nebenzeit: Wasser bei {{ temp_eau_actuelle }}°C — {{ 'Heizung beibehalten
-            (Wasser < ' ~ var_seuil_secours ~ '°C)' if eau_trop_froide else 'Wechsel
-            in Eco-Modus' }}.\n{% else %}\n  Fin Heures Creuses : Eau à {{ temp_eau_actuelle
-            }}°C — {{ 'Maintien chauffe (eau < ' ~ var_seuil_secours ~ '°C)' if eau_trop_froide
-            else 'Passage en mode eco' }}.\n{% endif %}\n"
+          name: "{{ log_name }}"
           entity_id: !input sonde_temp_eau
+          message: >
+            {{ {'fr': 'Fin créneau (' ~ trigger.id ~ ') : Eau à ' ~ temp_eau_actuelle ~ '°C — ' ~ ('Maintien chauffe' if eau_trop_froide else 'Mode eco.'),
+                'en': 'Slot end (' ~ trigger.id ~ '): Water at ' ~ temp_eau_actuelle ~ '°C — ' ~ ('Keeping heat' if eau_trop_froide else 'Eco mode.'),
+                'de': 'Zeitfenster-Ende (' ~ trigger.id ~ '): Wasser bei ' ~ temp_eau_actuelle ~ '°C — ' ~ ('Heizung bleibt' if eau_trop_froide else 'Eco-Modus.')}[var_langue] }}
     - if:
       - condition: template
-        value_template: "{{ var_alerte_tiede\n   and (temp_eau_actuelle | float(50))
-          < (seuil_confort_effectif | float(48)) }}\n"
+        value_template: >
+          {{ trigger.id in ['fin_hc', 'fin_hc_ete']
+             and var_alerte_tiede and eau_insuffisante_matin }}
       then:
       - action: persistent_notification.create
         data:
-          title: "{% if var_langue == 'en' %}\n  Water Heater: Lukewarm water this
-            morning ({{ temp_eau_actuelle }}°C)\n{% elif var_langue == 'de' %}\n  Warmwasser:
-            Lauwarmes Wasser heute Morgen ({{ temp_eau_actuelle }}°C)\n{% else %}\n
-            \ Suivi Chauffe-eau : Eau tiède ce matin ({{ temp_eau_actuelle }}°C)\n{%
-            endif %}\n"
-          message: "{% if var_langue == 'en' %}\n  At the end of off-peak hours, water
-            temperature is {{ temp_eau_actuelle }}°C (comfort threshold: {{ seuil_confort_effectif
-            }}°C). Water heater state: {{ states(var_chauffe_eau) }}.\n{% elif var_langue
-            == 'de' %}\n  Am Ende der Nebenzeit beträgt die Wassertemperatur {{ temp_eau_actuelle
-            }}°C (Komfortschwelle: {{ seuil_confort_effectif }}°C). Status: {{ states(var_chauffe_eau)
-            }}.\n{% else %}\n  À la fin des Heures Creuses, la température de l'eau
-            est de {{ temp_eau_actuelle }}°C (seuil de confort : {{ seuil_confort_effectif
-            }}°C). État du chauffe-eau : {{ states(var_chauffe_eau) }}.\n{% endif
-            %}\n"
           notification_id: suivi_chauffe_eau_matin
-  - conditions:
-    - condition: template
-      value_template: "{{ not en_absence and (\n   (trigger.id == 'fin_jour' and (not
-        est_saison_ete or est_jour_hc_complet)) or\n   (trigger.id == 'fin_hc_aprem_ete'
-        and est_saison_ete and not est_jour_hc_complet)\n) }}\n"
-    sequence:
-    - if:
-      - condition: template
-        value_template: '{{ not eau_trop_froide }}'
-      then:
-      - action: water_heater.set_operation_mode
-        target:
-          entity_id: !input chauffe_eau
-        data:
-          operation_mode: eco
-    - if:
-      - condition: template
-        value_template: '{{ var_suivi_journal }}'
-      then:
-      - action: logbook.log
-        data:
-          name: '{{ log_name }}'
-          message: "{% if var_langue == 'en' %}\n  Daytime slot end: Water at {{ temp_eau_actuelle
-            }}°C — {{ 'Keeping heating (water < ' ~ var_seuil_secours ~ '°C)' if eau_trop_froide
-            else 'Switching to eco mode' }}.\n{% elif var_langue == 'de' %}\n  Ende
-            Tagfenster: Wasser bei {{ temp_eau_actuelle }}°C — {{ 'Heizung beibehalten
-            (Wasser < ' ~ var_seuil_secours ~ '°C)' if eau_trop_froide else 'Wechsel
-            in Eco-Modus' }}.\n{% else %}\n  Fin créneau journée : Eau à {{ temp_eau_actuelle
-            }}°C — {{ 'Maintien chauffe (eau < ' ~ var_seuil_secours ~ '°C)' if eau_trop_froide
-            else 'Passage en mode eco' }}.\n{% endif %}\n"
-          entity_id: !input sonde_temp_eau
+          title: "{{ {'fr': 'Suivi Chauffe-eau : Eau tiède (' ~ temp_eau_actuelle ~ '°C)', 'en': 'Water Heater: Lukewarm (' ~ temp_eau_actuelle ~ '°C)', 'de': 'Warmwasser: Lauwarm (' ~ temp_eau_actuelle ~ '°C)'}[var_langue] }}"
+          message: "{{ {'fr': 'Fin HC : eau à ' ~ temp_eau_actuelle ~ '°C (cible : ' ~ seuil_confort_effectif ~ '°C).', 'en': 'Off-peak end: water at ' ~ temp_eau_actuelle ~ '°C (target: ' ~ seuil_confort_effectif ~ '°C).', 'de': 'Ende Nebenzeit: Wasser bei ' ~ temp_eau_actuelle ~ '°C (Ziel: ' ~ seuil_confort_effectif ~ '°C).'}[var_langue] }}"
+
   - conditions:
     - condition: trigger
-      id: check_pic_chaleur
+      id: check_horaire
     - condition: template
-      value_template: "{{ not en_absence\n   and (not est_saison_ete or est_jour_hc_complet)\n
-        \  and chauffe_jour_rentable\n   and today_at(heure_cible_jour) < today_at(heure_debut_jour_actif)\n
-        \  and now().hour == today_at(heure_cible_jour).hour }}\n"
+      value_template: >
+        {{ not en_absence and (
+             rattrapage_matin or
+             (surplus_pv_actif and besoin_chauffe_hyst and pac_utilisable_secours) or
+             ((not est_saison_ete or est_jour_hc_complet) and chauffe_jour_rentable and besoin_chauffe_hyst and today_at(heure_cible_jour) < today_at(heure_debut_jour_actif) and now().hour == today_at(heure_cible_jour).hour)
+           ) }}
     sequence:
+    - variables:
+        mode_horaire_choisi: "{{ mode_rattrapage_matin if rattrapage_matin else 'heat_pump' }}"
     - if:
       - condition: template
-        value_template: '{{ (state_attr(var_chauffe_eau, ''temperature'') | float(0))
-          != (consigne_ballon_cible | float(52)) }}'
+        value_template: "{{ (state_attr(var_chauffe_eau, 'temperature') | float(0)) != (consigne_ballon_cible | float(52)) }}"
       then:
       - action: water_heater.set_temperature
         target:
           entity_id: !input chauffe_eau
         data:
-          temperature: '{{ consigne_ballon_cible }}'
+          temperature: "{{ consigne_ballon_cible }}"
     - action: water_heater.set_operation_mode
       target:
         entity_id: !input chauffe_eau
       data:
-        operation_mode: heat_pump
+        operation_mode: "{{ mode_horaire_choisi }}"
     - if:
       - condition: template
-        value_template: '{{ var_suivi_journal }}'
+        value_template: "{{ var_suivi_journal }}"
       then:
       - action: logbook.log
         data:
-          name: '{{ log_name }}'
-          message: "{% if var_langue == 'en' %}\n  Peak temperature reached ({{ heure_cible_jour[:5]
-            }}): Early HP start. Water at {{ temp_eau_actuelle }}°C (Out: {{ temp_ext_actuelle
-            }}°C, Max: {{ temp_max }}°C, Night: {{ temp_min_nuit }}°C).\n{% elif var_langue
-            == 'de' %}\n  Temperaturmaximum erreicht ({{ heure_cible_jour[:5] }}):
-            Vorzeitiger WP-Start. Wasser bei {{ temp_eau_actuelle }}°C (Außen: {{
-            temp_ext_actuelle }}°C, Max: {{ temp_max }}°C, Nacht: {{ temp_min_nuit
-            }}°C).\n{% else %}\n  Pic de chaleur atteint ({{ heure_cible_jour[:5]
-            }}) : Démarrage PAC anticipé. Eau à {{ temp_eau_actuelle }}°C (Ext: {{
-            temp_ext_actuelle }}°C, Max: {{ temp_max }}°C, Nuit: {{ temp_min_nuit
-            }}°C).\n{% endif %}\n"
+          name: "{{ log_name }}"
           entity_id: !input sonde_temp_eau
-  - conditions:
-    - condition: trigger
-      id: check_pic_chaleur
-    - condition: template
-      value_template: '{{ not en_absence and rattrapage_matin }}'
-    sequence:
-    - if:
-      - condition: template
-        value_template: '{{ (state_attr(var_chauffe_eau, ''temperature'') | float(0))
-          != (consigne_ballon_cible | float(52)) }}'
-      then:
-      - action: water_heater.set_temperature
-        target:
-          entity_id: !input chauffe_eau
-        data:
-          temperature: '{{ consigne_ballon_cible }}'
-    - action: water_heater.set_operation_mode
-      target:
-        entity_id: !input chauffe_eau
-      data:
-        operation_mode: '{{ mode_rattrapage_matin }}'
-    - if:
-      - condition: template
-        value_template: '{{ var_suivi_journal }}'
-      then:
-      - action: logbook.log
-        data:
-          name: '{{ log_name }}'
-          message: "{% if var_langue == 'en' %}\n  Morning catch-up ({{ diff_matin_h
-            }}h before {{ hc_fin_actif[:5] }}): Water at {{ temp_eau_actuelle }}°C
-            (< {{ seuil_confort_effectif }}°C) — Forced '{{ mode_rattrapage_matin
-            }}' mode.\n{% elif var_langue == 'de' %}\n  Morgen-Nachheizung ({{ diff_matin_h
-            }}h vor {{ hc_fin_actif[:5] }}): Wasser bei {{ temp_eau_actuelle }}°C
-            (< {{ seuil_confort_effectif }}°C) — Modus '{{ mode_rattrapage_matin }}'
-            erzwungen.\n{% else %}\n  Rattrapage matin ({{ diff_matin_h }}h avant
-            {{ hc_fin_actif[:5] }}) : Eau à {{ temp_eau_actuelle }}°C (< {{ seuil_confort_effectif
-            }}°C) — Chauffe forcée en mode '{{ mode_rattrapage_matin }}'.\n{% endif
-            %}\n"
-          entity_id: !input sonde_temp_eau
+          message: >
+            {% set raison = 'Rattrapage matin' if rattrapage_matin else ('Surplus PV' if surplus_pv_actif else 'Pic chaleur (' ~ heure_cible_jour[:5] ~ ')') %}
+            {{ {'fr': raison ~ ' : Mode ' ~ mode_horaire_choisi ~ ', eau ' ~ temp_eau_actuelle ~ '°C (Coût J:' ~ cout_thermique_jour ~ ' vs N:' ~ cout_thermique_nuit ~ ').',
+                'en': ('Morning catch-up' if rattrapage_matin else ('PV surplus' if surplus_pv_actif else 'Peak temp')) ~ ': ' ~ mode_horaire_choisi ~ ', water ' ~ temp_eau_actuelle ~ '°C (Cost D:' ~ cout_thermique_jour ~ ' vs N:' ~ cout_thermique_nuit ~ ').',
+                'de': ('Morgen-Nachheizung' if rattrapage_matin else ('PV-Überschuss' if surplus_pv_actif else 'Max-Temp')) ~ ': ' ~ mode_horaire_choisi ~ ', Wasser ' ~ temp_eau_actuelle ~ '°C.'}[var_langue] }}
+
   - conditions:
     - condition: template
-      value_template: "{{ not en_absence and (\n   (trigger.id == 'debut_jour' and
-        (not est_saison_ete or est_jour_hc_complet)) or\n   (trigger.id == 'debut_hc_aprem_ete'
-        and est_saison_ete and not est_jour_hc_complet)\n) }}\n"
+      value_template: >
+        {{ not en_absence and (
+             (trigger.id == 'debut_jour' and (not est_saison_ete or est_jour_hc_complet)) or
+             (trigger.id == 'debut_hc_aprem_ete' and est_saison_ete and not est_jour_hc_complet) or
+             (trigger.id == 'debut_hc' and not est_saison_ete) or
+             (trigger.id == 'debut_hc_ete' and est_saison_ete)
+           ) }}
     sequence:
+    - variables:
+        est_debut_jour: "{{ trigger.id in ['debut_jour', 'debut_hc_aprem_ete'] }}"
+        doit_chauffer: >
+          {% if est_debut_jour %}
+            {{ (chauffe_jour_rentable and besoin_chauffe_hyst) or eau_trop_froide }}
+          {% else %}
+            {{ ((not chauffe_jour_rentable) and besoin_chauffe_hyst) or eau_trop_froide or eau_insuffisante_matin }}
+          {% endif %}
+        mode_cible: "{{ 'heat_pump' if est_debut_jour else mode_nuit }}"
     - if:
       - condition: template
-        value_template: '{{ chauffe_jour_rentable or eau_trop_froide }}'
+        value_template: "{{ doit_chauffer }}"
       then:
       - if:
         - condition: template
-          value_template: '{{ (state_attr(var_chauffe_eau, ''temperature'') | float(0))
-            != (consigne_ballon_cible | float(52)) }}'
+          value_template: "{{ (state_attr(var_chauffe_eau, 'temperature') | float(0)) != (consigne_ballon_cible | float(52)) }}"
         then:
         - action: water_heater.set_temperature
           target:
             entity_id: !input chauffe_eau
           data:
-            temperature: '{{ consigne_ballon_cible }}'
+            temperature: "{{ consigne_ballon_cible }}"
       - action: water_heater.set_operation_mode
         target:
           entity_id: !input chauffe_eau
         data:
-          operation_mode: heat_pump
+          operation_mode: "{{ mode_cible }}"
     - if:
       - condition: template
-        value_template: '{{ var_suivi_journal }}'
+        value_template: "{{ var_suivi_journal }}"
       then:
       - action: logbook.log
         data:
-          name: '{{ log_name }}'
-          message: "{% if var_langue == 'en' %}\n  Daytime slot: Water at {{ temp_eau_actuelle
-            }}°C (Forecast Max: {{ temp_max }}°C, Night: {{ temp_min_nuit }}°C) —
-            {{ 'HP heating started' if (chauffe_jour_rentable or eau_trop_froide)
-            else 'Heating deferred to off-peak (staying in eco mode)' }}.\n{% elif
-            var_langue == 'de' %}\n  Tagfenster: Wasser bei {{ temp_eau_actuelle }}°C
-            (Max: {{ temp_max }}°C, Nacht: {{ temp_min_nuit }}°C) — {{ 'WP-Heizung
-            gestartet' if (chauffe_jour_rentable or eau_trop_froide) else 'Heizung
-            auf Nebenzeit verschoben (Eco-Modus)' }}.\n{% else %}\n  Créneau journée
-            : Eau à {{ temp_eau_actuelle }}°C (Max prévu: {{ temp_max }}°C, Nuit prévue:
-            {{ temp_min_nuit }}°C) — {{ 'Chauffe PAC lancée' if (chauffe_jour_rentable
-            or eau_trop_froide) else 'Chauffe reportée aux Heures Creuses (maintien
-            mode eco)' }}.\n{% endif %}\n"
+          name: "{{ log_name }}"
           entity_id: !input sonde_temp_eau
-  - conditions:
-    - condition: template
-      value_template: "{{ not en_absence and (\n   (trigger.id == 'debut_hc' and not
-        est_saison_ete) or\n   (trigger.id == 'debut_hc_ete' and est_saison_ete)\n)
-        }}\n"
-    sequence:
-    - if:
-      - condition: template
-        value_template: '{{ (not chauffe_jour_rentable) or eau_trop_froide or eau_insuffisante_matin
-          }}'
-      then:
-      - if:
-        - condition: template
-          value_template: '{{ (state_attr(var_chauffe_eau, ''temperature'') | float(0))
-            != (consigne_ballon_cible | float(52)) }}'
-        then:
-        - action: water_heater.set_temperature
-          target:
-            entity_id: !input chauffe_eau
-          data:
-            temperature: '{{ consigne_ballon_cible }}'
-      - action: water_heater.set_operation_mode
-        target:
-          entity_id: !input chauffe_eau
-        data:
-          operation_mode: '{{ mode_nuit }}'
-    - if:
-      - condition: template
-        value_template: '{{ var_suivi_journal }}'
-      then:
-      - action: logbook.log
-        data:
-          name: '{{ log_name }}'
-          message: "{% if var_langue == 'en' %}\n  Off-peak start: Water at {{ temp_eau_actuelle
-            }}°C (Night min: {{ temp_min_nuit }}°C vs {{ var_seuil_temp_nuit }}°C,
-            Tomorrow max: {{ temp_max }}°C) — {% if (not chauffe_jour_rentable) or
-            eau_trop_froide or eau_insuffisante_matin %}Heating started in '{{ mode_nuit
-            }}' mode{{ ' (morning guarantee < ' ~ seuil_confort_effectif ~ '°C)' if
-            (chauffe_jour_rentable and eau_insuffisante_matin and not eau_trop_froide)
-            else '' }}{{ ' (HP blocked: night <= ' ~ var_seuil_temp_nuit ~ '°C)' if
-            not pac_autorisee_nuit else '' }}.{% else %}Waiting for tomorrow daytime
-            heating (staying in eco mode).{% endif %}\n{% elif var_langue == 'de'
-            %}\n  Beginn Nebenzeit: Wasser bei {{ temp_eau_actuelle }}°C (Nacht min:
-            {{ temp_min_nuit }}°C vs {{ var_seuil_temp_nuit }}°C, Morgen max: {{ temp_max
-            }}°C) — {% if (not chauffe_jour_rentable) or eau_trop_froide or eau_insuffisante_matin
-            %}Heizung im Modus '{{ mode_nuit }}' gestartet{{ ' (Morgen-Garantie <
-            ' ~ seuil_confort_effectif ~ '°C)' if (chauffe_jour_rentable and eau_insuffisante_matin
-            and not eau_trop_froide) else '' }}{{ ' (WP gesperrt: Nacht <= ' ~ var_seuil_temp_nuit
-            ~ '°C)' if not pac_autorisee_nuit else '' }}.{% else %}Warte auf morgige
-            Tagheizung (Eco-Modus).{% endif %}\n{% else %}\n  Début Heures Creuses
-            : Eau à {{ temp_eau_actuelle }}°C (Nuit min: {{ temp_min_nuit }}°C vs
-            seuil {{ var_seuil_temp_nuit }}°C, Max demain: {{ temp_max }}°C) — {%
-            if (not chauffe_jour_rentable) or eau_trop_froide or eau_insuffisante_matin
-            %}Chauffe lancée en mode '{{ mode_nuit }}'{{ ' (garantie matin < ' ~ seuil_confort_effectif
-            ~ '°C)' if (chauffe_jour_rentable and eau_insuffisante_matin and not eau_trop_froide)
-            else '' }}{{ ' (PAC bloquée car nuit <= ' ~ var_seuil_temp_nuit ~ '°C)'
-            if not pac_autorisee_nuit else '' }}.{% else %}Attente chauffe journée
-            demain (maintien mode eco).{% endif %}\n{% endif %}\n"
-          entity_id: !input sonde_temp_eau
+          message: >
+            {{ {'fr': ('Début journée' if est_debut_jour else 'Début HC') ~ ' : Eau ' ~ temp_eau_actuelle ~ '°C (Max:' ~ temp_max ~ '°C, Nuit:' ~ temp_min_nuit ~ '°C, Coût J:' ~ cout_thermique_jour ~ '/N:' ~ cout_thermique_nuit ~ ') — ' ~ ('Chauffe ' ~ mode_cible if doit_chauffer else 'Maintien eco.'),
+                'en': ('Day start' if est_debut_jour else 'Off-peak start') ~ ': Water ' ~ temp_eau_actuelle ~ '°C (Max:' ~ temp_max ~ '°C, Night:' ~ temp_min_nuit ~ '°C, Cost D:' ~ cout_thermique_jour ~ '/N:' ~ cout_thermique_nuit ~ ') — ' ~ ('Heating ' ~ mode_cible if doit_chauffer else 'Eco mode.'),
+                'de': ('Tagbeginn' if est_debut_jour else 'Nebenzeit') ~ ': Wasser ' ~ temp_eau_actuelle ~ '°C (Max:' ~ temp_max ~ '°C, Nacht:' ~ temp_min_nuit ~ '°C) — ' ~ ('Heizung ' ~ mode_cible if doit_chauffer else 'Eco-Modus.')}[var_langue] }}
