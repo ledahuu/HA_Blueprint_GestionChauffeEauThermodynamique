@@ -670,11 +670,10 @@ actions:
           {% endif %}
         {% endfor %}
       {% endif %}
-      {{ {'max_t': ns.max_t, 'heure': ns.best_dt.strftime('%H:%M:%S') if ns.best_dt is not none else heure_debut_jour_actif} | to_json }}
-    pic_data: "{{ pic_info | from_json }}"
+      {{ {'max_t': ns.max_t, 'heure': ns.best_dt.strftime('%H:%M:%S') if ns.best_dt is not none else heure_debut_jour_actif} }}
     temp_max: >
-      {% if pic_data.max_t > -90 %}
-        {{ pic_data.max_t | float(10) }}
+      {% if pic_info.max_t | float(-99) > -90 %}
+        {{ pic_info.max_t | float(10) }}
       {% elif meteo_jour is defined and var_meteo in meteo_jour and meteo_jour[var_meteo].forecast | length > 0 %}
         {% set idx = 1 if (evaluer_lendemain and meteo_jour[var_meteo].forecast | length > 1) else 0 %}
         {{ meteo_jour[var_meteo].forecast[idx].temperature | float(10) }}
@@ -717,7 +716,7 @@ actions:
       {% endif %}
     pac_autorisee_nuit: "{{ (temp_min_nuit | float(10)) > (var_seuil_temp_nuit | float(5)) }}"
     mode_nuit: "{{ 'heat_pump' if pac_autorisee_nuit else var_mode_hors_plage }}"
-    heure_pic_chaleur: "{{ pic_data.heure }}"
+    heure_pic_chaleur: "{{ pic_info.heure }}"
     heure_cible_jour: >
       {% if est_saison_ete and not est_jour_hc_complet %}
         {{ heure_debut_jour_actif }}
