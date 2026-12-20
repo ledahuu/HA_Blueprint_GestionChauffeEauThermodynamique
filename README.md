@@ -28,6 +28,9 @@ Blueprint Home Assistant pour optimiser le pilotage d'un chauffe-eau thermodynam
 - **Multi-langue** : messages de journal (`logbook`) et notifications en **FR / EN / DE**.
 
 ### Installation
+> [!IMPORTANT]
+> **Prérequis sur le chauffe-eau / Cozytouch :** Désactivez impérativement sur le **panneau de contrôle du chauffe-eau** (et dans l'application Cozytouch) toute **programmation horaire, mode Auto/Éco+ ou plage Heures Creuses interne**, et passez le ballon en **mode Manuel / chauffe autorisée 24h/24**. Sinon, la programmation interne du ballon reste prioritaire et bloque les démarrages pilotés par Home Assistant (notamment la nuit).
+
 Cliquez sur **Import Blueprint** ci-dessus ou copiez `gestion_chauffe-eau-thermodynamique.yaml` dans `config/blueprints/automation/MesBluePrints/` puis rechargez les automatisations dans Home Assistant (**Paramètres → Automatisations et scènes → Blueprints**).
 
 ---
@@ -56,6 +59,9 @@ Home Assistant blueprint to optimize a thermodynamic (heat pump) water heater (e
 - **Multilingual**: logbook entries and notifications in **FR / EN / DE**.
 
 ### Installation
+> [!IMPORTANT]
+> **Water heater / Cozytouch prerequisite:** On the **water heater control panel** (and in the Cozytouch app), make sure to **disable all built-in schedules, Auto/Eco+ modes, and internal off-peak timers**, and set the unit to **Manual mode / 24-7 heating allowed**. Otherwise, the water heater's internal schedule takes priority and blocks Home Assistant from starting heating cycles (especially at night).
+
 Use the **Import Blueprint** button above, or copy `gestion_chauffe-eau-thermodynamique_en.yaml` into `config/blueprints/automation/MesBluePrints/` and reload automations in Home Assistant (**Settings → Automations & scenes → Blueprints**).
 
 ---
@@ -79,4 +85,7 @@ Home Assistant Blueprint zur Optimierung eines thermodynamischen Warmwasserberei
 - **Mehrsprachig**: Logbuch-Einträge und Benachrichtigungen in **FR / EN / DE** (Wahl über `langue` / `Notification & Logbook Language`).
 
 ### Installation
+> [!IMPORTANT]
+> **Voraussetzung am Warmwasserbereiter / Cozytouch:** Deaktivieren Sie am **Bedienfeld des Warmwasserbereiters** (und in der Cozytouch-App) unbedingt **alle internen Zeitprogramme, Auto-/Eco+-Modi und internen Niedertarif-Zeitfenster**, und stellen Sie das Gerät auf **Manuell / Heizen rund um die Uhr (24/7)**. Andernfalls hat das interne Geräteprogramm Vorrang und blockiert die von Home Assistant gesteuerten Heizphasen (insbesondere nachts).
+
 Über die Schaltfläche **Import Blueprint** oben importieren oder die YAML-Datei in `config/blueprints/automation/MesBluePrints/` kopieren und anschließend die Automatisierungen in Home Assistant neu laden (**Einstellungen → Automatisierungen & Szenen → Blueprints**).
