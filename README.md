@@ -33,6 +33,34 @@ Blueprint Home Assistant pour optimiser le pilotage d'un chauffe-eau thermodynam
 
 Cliquez sur **Import Blueprint** ci-dessus ou copiez `gestion_chauffe-eau-thermodynamique.yaml` dans `config/blueprints/automation/MesBluePrints/` puis rechargez les automatisations dans Home Assistant (**Paramètres → Automatisations et scènes → Blueprints**).
 
+#### Helpers optionnels (pour l'historique journalier du coût)
+Dans **Paramètres → Appareils et services → Entrées → Créer une entrée**, créez :
+1. **Texte (`input_text`)** — ex. `Historique Coût Chauffe-eau` :
+   - Longueur min : `0`, Longueur max : **`255`**, Mode : `text`
+2. **Nombre (`input_number`)** — ex. `Référence Énergie Chauffe-eau` :
+   - Min : `0`, Max : `1000000`, Pas : **`0.001`**, Unité : **`kWh`**, Mode : `Champ de saisie (box)`
+
+Sélectionnez ces 2 entrées (ainsi que votre capteur d'énergie `sensor.*`) dans la section **Tarifs, Optimisation Coût/COP & Surplus Solaire** du blueprint.
+
+#### Carte Lovelace Markdown (Historique du coût)
+```yaml
+type: markdown
+title: Historique journalier du coût (12 j)
+content: |
+  {% set raw = states('input_text.historique_cout_chauffe_eau') %}
+  {% if raw in ['unknown', 'unavailable', ''] %}
+  En attente du premier relevé horaire (prochaine heure pile).
+  {% else %}
+  {% set entries = raw.split('|') | reject('eq', '') | list %}
+  {% set ns = namespace(total=0.0, total_kwh=0.0) %}
+  | Date | Coût | Énergie |
+  | :--- | :---: | :---: |
+  {% for e in entries %}{% set p = e.split(':') %}{% set body = p[1] %}{% set eur = body.split('€')[0] | float(0) %}{% set kwh = body.split('(')[1].replace('k)', '') | float(0) if '(' in body else 0.0 %}{% set ns.total = ns.total + eur %}{% set ns.total_kwh = ns.total_kwh + kwh %}| {{ p[0] }} | **{{ '%.2f' | format(eur) }} €** | {{ '%.1f' | format(kwh) }} kWh |
+  {% endfor %}
+  **Total ({{ entries | length }} j) : {{ '%.2f' | format(ns.total) }} € ({{ '%.1f' | format(ns.total_kwh) }} kWh)**
+  {% endif %}
+```
+
 ---
 
 ## English
@@ -63,6 +91,34 @@ Home Assistant blueprint to optimize a thermodynamic (heat pump) water heater (e
 > **Water heater / Cozytouch prerequisite:** On the **water heater control panel** (and in the Cozytouch app), make sure to **disable all built-in schedules, Auto/Eco+ modes, and internal off-peak timers**, and set the unit to **Manual mode / 24-7 heating allowed**. Otherwise, the water heater's internal schedule takes priority and blocks Home Assistant from starting heating cycles (especially at night).
 
 Use the **Import Blueprint** button above, or copy `gestion_chauffe-eau-thermodynamique_en.yaml` into `config/blueprints/automation/MesBluePrints/` and reload automations in Home Assistant (**Settings → Automations & scenes → Blueprints**).
+
+#### Optional Helpers (for Daily Cost History)
+Under **Settings → Devices & services → Helpers → Create Helper**, create:
+1. **Text (`input_text`)** — e.g. `Water Heater Cost History`:
+   - Min length: `0`, Max length: **`255`**, Mode: `text`
+2. **Number (`input_number`)** — e.g. `Water Heater Energy Reference`:
+   - Min: `0`, Max: `1000000`, Step: **`0.001`**, Unit: **`kWh`**, Mode: `Input box`
+
+Select both helpers (and your `sensor.*` energy meter) under the **Tariffs, Cost/COP Optimization & PV Surplus** section of the blueprint.
+
+#### Lovelace Markdown Card (Cost History)
+```yaml
+type: markdown
+title: Daily Cost History (12 d)
+content: |
+  {% set raw = states('input_text.historique_cout_chauffe_eau') %}
+  {% if raw in ['unknown', 'unavailable', ''] %}
+  Waiting for the first hourly reading (next top of the hour).
+  {% else %}
+  {% set entries = raw.split('|') | reject('eq', '') | list %}
+  {% set ns = namespace(total=0.0, total_kwh=0.0) %}
+  | Date | Cost | Energy |
+  | :--- | :---: | :---: |
+  {% for e in entries %}{% set p = e.split(':') %}{% set body = p[1] %}{% set eur = body.split('€')[0] | float(0) %}{% set kwh = body.split('(')[1].replace('k)', '') | float(0) if '(' in body else 0.0 %}{% set ns.total = ns.total + eur %}{% set ns.total_kwh = ns.total_kwh + kwh %}| {{ p[0] }} | **{{ '%.2f' | format(eur) }} €** | {{ '%.1f' | format(kwh) }} kWh |
+  {% endfor %}
+  **Total ({{ entries | length }} d): {{ '%.2f' | format(ns.total) }} € ({{ '%.1f' | format(ns.total_kwh) }} kWh)**
+  {% endif %}
+```
 
 ---
 
