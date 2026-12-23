@@ -762,7 +762,7 @@ actions:
     eau_insuffisante_matin: "{{ eau_valide and (temp_eau_actuelle | float(50)) < (seuil_confort_effectif | float(48)) }}"
     diff_matin_h: "{{ ((today_at(hc_fin_actif) - now()).total_seconds() / 3600) | round(2) }}"
     rattrapage_matin: "{{ (0 < (diff_matin_h | float(-1)) <= 2.1) and eau_insuffisante_matin }}"
-    mode_rattrapage_matin: "{{ var_mode_hors_plage if (diff_matin_h | float(2)) <= 1.1 else mode_nuit }}"
+    mode_rattrapage_matin: "{{ var_mode_hors_plage if ((diff_matin_h | float(2)) <= 1.1 and (temp_eau_actuelle | float(50)) < ((seuil_confort_effectif | float(48)) - 3)) else mode_nuit }}"
     chauffe_imminente: >
       {% set delai = var_delai_avant_chauffe | float(0) %}
       {% if est_jour_hc_complet or delai <= 0 %}
