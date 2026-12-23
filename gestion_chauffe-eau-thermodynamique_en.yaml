@@ -597,14 +597,14 @@ actions:
   then:
   - action: weather.get_forecasts
     target:
-      entity_id: !input entite_meteo
+      entity_id: "{{ var_meteo }}"
     data:
       type: daily
     response_variable: meteo_jour
     continue_on_error: true
   - action: weather.get_forecasts
     target:
-      entity_id: !input entite_meteo
+      entity_id: "{{ var_meteo }}"
     data:
       type: hourly
     response_variable: meteo_horaire
@@ -834,12 +834,12 @@ actions:
         {{ ([head] + rest)[:12] | join('|') }}
   - action: input_text.set_value
     target:
-      entity_id: !input entite_historique_cout
+      entity_id: "{{ var_hist_cout }}"
     data:
       value: "{{ nouvel_historique_cout[:255] }}"
   - action: input_number.set_value
     target:
-      entity_id: !input entite_ref_energie
+      entity_id: "{{ var_ref_energie }}"
     data:
       value: "{{ energie_kwh_actuelle | round(3) }}"
 
@@ -859,7 +859,7 @@ actions:
         then:
         - action: number.set_value
           target:
-            entity_id: !input entite_duree_absence
+            entity_id: "{{ var_duree_absence }}"
           data:
             value: "{{ var_jours_absence }}"
       - action: water_heater.set_away_mode
