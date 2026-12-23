@@ -312,6 +312,26 @@ blueprint:
               step: any
               unit_of_measurement: €/kWh
               mode: box
+        entite_prix_hp:
+          name: Peak Electricity Price Sensor (Optional)
+          description: Sensor or input_number providing real-time peak price (overrides the fixed value above).
+          default: ''
+          selector:
+            entity:
+              domain:
+              - sensor
+              - input_number
+              multiple: false
+        entite_prix_hc:
+          name: Off-Peak Electricity Price Sensor (Optional)
+          description: Sensor or input_number providing real-time off-peak price (overrides the fixed value above).
+          default: ''
+          selector:
+            entity:
+              domain:
+              - sensor
+              - input_number
+              multiple: false
         sonde_energie:
           name: Energy Consumption Sensor (Optional)
           description: Water heater energy meter (Wh or kWh) for daily cost history tracking.
@@ -519,6 +539,8 @@ variables:
   var_opti_cout: !input activer_optimisation_cout
   var_prix_hp: !input prix_kwh_hp
   var_prix_hc: !input prix_kwh_hc
+  var_entite_prix_hp: !input entite_prix_hp
+  var_entite_prix_hc: !input entite_prix_hc
   var_sonde_energie: !input sonde_energie
   var_hist_cout: !input entite_historique_cout
   var_ref_energie: !input entite_ref_energie
@@ -737,9 +759,21 @@ actions:
       {% else %}
         {{ [1.5, 2.0 + 0.06 * t] | max | round(2) }}
       {% endif %}
-    prix_jour_effectif: "{{ (var_prix_hc | float(0.1077)) if est_jour_hc_complet else (var_prix_hp | float(0.1538)) }}"
+    prix_hp_effectif: >
+      {% if var_entite_prix_hp not in [none, '', []] and has_value(var_entite_prix_hp) and (states(var_entite_prix_hp) | float(0)) > 0 %}
+        {{ states(var_entite_prix_hp) | float(0.1538) }}
+      {% else %}
+        {{ var_prix_hp | float(0.1538) }}
+      {% endif %}
+    prix_hc_effectif: >
+      {% if var_entite_prix_hc not in [none, '', []] and has_value(var_entite_prix_hc) and (states(var_entite_prix_hc) | float(0)) > 0 %}
+        {{ states(var_entite_prix_hc) | float(0.1077) }}
+      {% else %}
+        {{ var_prix_hc | float(0.1077) }}
+      {% endif %}
+    prix_jour_effectif: "{{ (prix_hc_effectif | float(0.1077)) if est_jour_hc_complet else (prix_hp_effectif | float(0.1538)) }}"
     cout_thermique_jour: "{{ ((prix_jour_effectif | float(0.1538)) / (cop_jour_est | float(2.5))) | round(4) }}"
-    cout_thermique_nuit: "{{ ((var_prix_hc | float(0.1077)) / (cop_nuit_est | float(2.3))) | round(4) }}"
+    cout_thermique_nuit: "{{ ((prix_hc_effectif | float(0.1077)) / (cop_nuit_est | float(2.3))) | round(4) }}"
     surplus_pv_actif: >
       {{ var_surplus_pv not in [none, '', []]
          and has_value(var_surplus_pv)
@@ -812,7 +846,7 @@ actions:
           {% set in_aprem = est_saison_ete and (tm >= ha1 and tm < ha2) %}
           {{ in_nuit or in_aprem }}
         {% endif %}
-      delta_cout: "{{ (delta_kwh | float(0)) * ((var_prix_hc | float(0.1077)) if heure_ecoulee_hc else (var_prix_hp | float(0.1538))) }}"
+      delta_cout: "{{ (delta_kwh | float(0)) * ((prix_hc_effectif | float(0.1077)) if heure_ecoulee_hc else (prix_hp_effectif | float(0.1538))) }}"
       nouvel_historique_cout: >
         {% set t_mid = now() - timedelta(minutes=30) %}
         {% set j_str = t_mid.strftime('%d/%m') %}
